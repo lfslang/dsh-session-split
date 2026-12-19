@@ -97,6 +97,7 @@ TEMPLATE = """<!doctype html>
     <a class="{en_active}" href="/en/">English</a>
     <a href="/docs/README.zh.md">中文 Markdown</a>
     <a href="/docs/README.md">English Markdown</a>
+    <a href="/guide/">新手指南</a>
   </nav>
 </div></header>
 <main>
@@ -122,6 +123,7 @@ def render_markdown(path: Path, lang: str) -> str:
         text = text.replace("[中文](README.zh.md) | English\n", "")
     text = text.replace("docs/images/", "/images/")
     text = text.replace("](LICENSE)", "](/LICENSE)")
+    text = text.replace("](GUIDE.zh.md)", "](/guide/)")
     md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", "nl2br"])
     body = md.convert(text)
     # The README title is already shown as the page heading; keep it inside the article.
@@ -149,16 +151,40 @@ def page(lang: str) -> str:
     )
 
 
+def guide_page() -> str:
+    title = "DSH分屏插件 · 新手上手指南"
+    desc = "从安装、启用、选会话、分屏与合并、状态提醒、共用输入框到聚焦模式的新人完整教程。"
+    body = render_markdown(ROOT / "GUIDE.zh.md", "zh")
+    body = body.replace('href="README.zh.md"', 'href="/"').replace('href="CHANGELOG.md"', 'href="/docs/CHANGELOG.md"')
+    return TEMPLATE.format(
+        lang="zh-CN",
+        title=html.escape(title), desc=html.escape(desc), css=CSS,
+        body=body,
+        home="/",
+        brand="DSH分屏插件",
+        sub="DSH Split View",
+        zh_active="", en_active="",
+        version=PKG["version"],
+        home_label="首页",
+        raw="/docs/GUIDE.zh.md",
+        raw_label="原始 Markdown",
+    )
+
+
 def main():
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "en").mkdir(parents=True)
+    (OUT / "guide").mkdir()
     (OUT / "docs").mkdir()
     (OUT / "images").mkdir()
     (OUT / "index.html").write_text(page("zh"))
     (OUT / "en" / "index.html").write_text(page("en"))
+    (OUT / "guide" / "index.html").write_text(guide_page())
     shutil.copy2(ROOT / "README.zh.md", OUT / "docs" / "README.zh.md")
     shutil.copy2(ROOT / "README.md", OUT / "docs" / "README.md")
+    shutil.copy2(ROOT / "GUIDE.zh.md", OUT / "docs" / "GUIDE.zh.md")
+    shutil.copy2(ROOT / "CHANGELOG.md", OUT / "docs" / "CHANGELOG.md")
     shutil.copy2(ROOT / "LICENSE", OUT / "LICENSE")
     shutil.copy2(ROOT / "icon.svg", OUT / "icon.svg")
     for img in (ROOT / "docs" / "images").glob("*.png"):

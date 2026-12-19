@@ -89,6 +89,12 @@ test('清单字段完整且资源文件存在', () => {
     'docs/images/split-merge-en.png',
     'README.md',
     'README.zh.md',
+    'GUIDE.zh.md',
+    'video/script.zh.md',
+    'video/voiceover.zh.txt',
+    'video/subtitles.zh.srt',
+    'video/images/scene-01.png',
+    'video/images/scene-14.png',
     'LICENSE',
     'lib/client.js',
   ]) {
@@ -172,5 +178,21 @@ test('README 引用的图片都存在且为新版单功能标注图', () => {
     assert.ok(refs.length >= 16, `${doc} 须引用 >=16 张界面标注图`)
     for (const p of refs) assert.ok(existsSync(path.join(ROOT, p)), `${doc} 引用的图片不存在: ${p}`)
     assert.ok(!/live-/.test(text), `${doc} 不得引用实机截图素材`)
+  }
+})
+
+
+test('新手指南与视频素材包完整（14 镜头图文 + 口播 + 字幕）', () => {
+  const script = read('video/script.zh.md')
+  const srt = read('video/subtitles.zh.srt')
+  for (let i = 1; i <= 14; i += 1) {
+    const n = String(i).padStart(2, '0')
+    assert.ok(script.includes(`images/scene-${n}.png`), `脚本须引用 scene-${n}.png`)
+    assert.ok(existsSync(path.join(ROOT, `video/images/scene-${n}.png`)), `缺少 video/images/scene-${n}.png`)
+    assert.ok(srt.includes(`${i}\n`), `SRT 须包含镜头 ${i}`)
+  }
+  const guide = read('GUIDE.zh.md')
+  for (const section of ['安装与确认启用', '5 分钟快速上手', '聚焦模式', '常见问题', '新人练习清单']) {
+    assert.ok(guide.includes(section), `新手指南须包含「${section}」`)
   }
 })
