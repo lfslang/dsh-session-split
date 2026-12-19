@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Split View",
+    "description": "Multi-session split view for DSH: view several sessions side by side with one shared prompt box, a rounded blue frame marking the active pane, and colored pulsing title bars with status capsules for running, waiting and completed tasks—so you can focus attention and monitor every task at a glance.",
+    "detail": "README.md"
+  }
+}

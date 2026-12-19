@@ -1,0 +1,85 @@
+{
+  "name": "dsh-session-split",
+  "version": "0.3.82",
+  "type": "module",
+  "description": "DSH Split View (DSH分屏插件): view multiple DeepSeek Harness sessions side by side in a resizable grid with one shared prompt box, clear active-pane focus and per-title status colors, so you can manage attention and monitor tasks at a glance.",
+  "icon": "./icon.svg",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib/client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE",
+    "README.zh.md"
+  ],
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "dsh-session-split contributors",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "split-view",
+    "split-screen",
+    "multi-pane",
+    "multipane",
+    "session-grid",
+    "session-manager",
+    "side-by-side",
+    "parallel-sessions",
+    "multi-session",
+    "workspace",
+    "tabs",
+    "productivity",
+    "分屏",
+    "会话分屏",
+    "多窗格",
+    "多会话",
+    "并排",
+    "同屏",
+    "效率"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lfslang/dsh-session-split.git"
+  },
+  "homepage": "https://github.com/lfslang/dsh-session-split#readme",
+  "bugs": {
+    "url": "https://github.com/lfslang/dsh-session-split/issues"
+  }
+}

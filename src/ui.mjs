@@ -1,0 +1,3078 @@
+// session-split 客户端 UI：动态分割布局、拖动分割线/控制点、格头与会话选择器、共用输入框测量。
+// 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
+import { MAX_VERTICAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
+import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from './geometry.mjs'
+import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions } from './picker.mjs'
+
+const dssEl = React.createElement
+const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
+// 双击聚焦/恢复时忽略的交互元素与宿主输入区，避免误伤输入选择、按钮与弹层操作。
+const FOCUS_DBLCLICK_IGNORE = 'button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="listbox"], [role="dialog"], [contenteditable="true"], [data-composer-card], [data-composer-dock], [data-slot="conversation.input.dock"], [data-slot="conversation.composer.dock"], .dss-menu, .dss-picker, .dss-rename'
+const isFocusDblClickIgnored = (target) => {
+  try {
+    const el = target && typeof target.closest === 'function' ? target : (target && target.parentElement)
+    return !!(el && typeof el.closest === 'function' && el.closest(FOCUS_DBLCLICK_IGNORE))
+  } catch {
+    return false
+  }
+}
+
+// 聚焦模式下 Esc 优先级：宿主 menu/listbox/dialog 先交由宿主关闭，下一次 Esc 才退出聚焦。
+const isHostOverlayOpen = () => {
+  try {
+    const doc = typeof document !== 'undefined' ? document : null
+    if (!doc || typeof doc.querySelectorAll !== 'function') return false
+    const nodes = doc.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i]
+      if (!el || (typeof el.closest === 'function' && el.closest('.dss-menu, .dss-picker, .dss-rename'))) continue
+      const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null
+      if (r && r.width > 0 && r.height > 0) return true
+    }
+  } catch {}
+  return false
+}
+
+export const UI_CSS = `
+.dss-root {
+  --dss-composer-headroom: 10px;
+  --dss-composer-extra: 0px;
+  --dss-focus-float-rim: inset 0 0 0 1px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --dss-focus-float-shadow: 0 0 0 1px rgba(15, 23, 42, 0.10), 0 24px 56px rgba(15, 23, 42, 0.40), 0 10px 24px rgba(15, 23, 42, 0.26);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  background: var(--dsw-alias-bg-base);
+  flex: 1 1 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.dss-root[data-dragging="true"] { user-select: none; }
+.dss-toolbar {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  box-sizing: border-box;
+}
+.dss-split-button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dss-split-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-toggle-button {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  margin: 0 2px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dss-toggle-button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-menu {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  left: auto;
+  z-index: 70;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  box-sizing: border-box;
+}
+.dss-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.dss-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--dsw-alias-border-l3);
+}
+.dss-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dss-menu-label { flex: none; }
+.dss-focus-toggle {
+  margin-left: auto;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+.dss-halo-row .dss-focus-toggle {
+  margin-left: 0;
+  flex: none;
+}
+.dss-halo-slider {
+  flex: 1 1 auto;
+  width: auto;
+}
+.dss-halo-slider:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.dss-height-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 88px;
+  accent-color: var(--dsw-alias-state-business-primary);
+}
+.dss-menu-value {
+  flex: none;
+  min-width: 38px;
+  text-align: right;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.dss-style-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.dss-space {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  margin-bottom: calc(var(--dss-composer-h, 140px) + var(--dss-composer-headroom, 10px) + var(--dss-composer-extra, 0px));
+}
+.dss-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  position: relative;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+.dss-pane {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  position: relative;
+  box-sizing: border-box;
+}
+.dss-pane-placeholder {
+  width: 100%;
+  flex: none;
+  visibility: hidden;
+  pointer-events: none;
+  min-height: 0;
+}
+.dss-pane[data-focused="true"] {
+  position: fixed !important;
+  z-index: 2000 !important;
+  padding-bottom: calc(var(--dss-composer-h, 140px) + var(--dss-composer-headroom, 10px) + var(--dss-composer-extra, 0px));
+  box-sizing: border-box;
+  overflow: visible;
+  will-change: left, top, width, height;
+}
+.dss-focus-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1900;
+  background: transparent;
+}
+.dss-root[data-focus-pane="true"] .dss-pane[data-active="true"] [data-composer-seat] {
+  transition: left 280ms cubic-bezier(0.2, 0.8, 0.2, 1), width 280ms cubic-bezier(0.2, 0.8, 0.2, 1), bottom 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dss-pane-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  flex: none;
+  position: relative;
+  z-index: 2;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  border-bottom: 1px solid var(--dsw-alias-border-l3);
+  box-sizing: border-box;
+}
+.dss-pane-header > * {
+  position: relative;
+  z-index: 1;
+}
+.dss-pane-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.18) 46%, rgba(0, 0, 0, 0) 86%, rgba(0, 0, 0, 0) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7), inset 1px 0 0 rgba(255, 255, 255, 0.2), inset -1px 0 0 rgba(0, 0, 0, 0.14);
+}
+.dss-pane-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 6px;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0));
+}
+.dss-column:last-child > .dss-pane:first-of-type .dss-pane-header {
+  padding-right: 96px;
+}
+@media (max-width: 1023px) {
+  /* 窄屏左上角会话树按钮会覆盖标题栏起始位置：所有标题和 ▾ 统一右移 30px 避开占位。 */
+  .dss-pane-header {
+    padding-left: 38px;
+  }
+}
+.dss-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 2px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+}
+.dss-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dss-status {
+  --dss-status-bg: #22c55e;
+  --dss-status-fg: #052e16;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--dss-status-bg);
+  border-radius: 999px;
+  background: var(--dss-status-bg);
+  color: var(--dss-status-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+  animation: dss-status-blink 2.2s ease-in-out infinite;
+}
+.dss-status-icon {
+  flex: none;
+  line-height: 1;
+}
+.dss-status-label {
+  line-height: 1;
+}
+.dss-status[data-status="running"] {
+  --dss-status-bg: #ffd400;
+  --dss-status-fg: #1a1200;
+}
+.dss-status[data-status="pending"] {
+  --dss-status-bg: #e60012;
+  --dss-status-fg: #ffffff;
+  font-weight: 700;
+  animation-duration: 2.2s;
+}
+.dss-status[data-status="done"] {
+  --dss-status-bg: #22c55e;
+  --dss-status-fg: #052e16;
+}
+@keyframes dss-status-blink {
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow: 0 0 0 0 var(--dss-status-bg);
+  }
+  50% {
+    filter: brightness(1.3);
+    box-shadow: 0 0 8px 1px var(--dss-status-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dss-status {
+    animation: none;
+  }
+  .dss-root[data-header-style] .dss-pane .dss-pane-header[data-status][data-status] {
+    animation: none;
+  }
+  .dss-pane[data-focused="true"],
+  .dss-root[data-focus-pane="true"] .dss-pane[data-active="true"] [data-composer-seat],
+  .dss-root[data-focus-pane="true"] .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+    transition: none !important;
+  }
+}
+.dss-pane[data-active="true"] {
+  --dss-float-shadow: 0 22px 48px rgba(15, 23, 42, 0.34), 0 8px 18px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.16);
+  --dss-frame-line: #ffffff;
+  --dss-float-rim: inset 0 0 0 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  overflow: visible;
+}
+body[data-ds-dark-theme] .dss-pane[data-active="true"] {
+  --dss-float-shadow: 0 24px 56px rgba(0, 0, 0, 0.9), 0 10px 24px rgba(0, 0, 0, 0.75), 0 0 26px rgba(255, 255, 255, 0.14);
+  --dss-float-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+body[data-ds-dark-theme] .dss-root {
+  background: #3a3a40;
+  --dss-focus-float-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.40);
+  --dss-focus-float-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 24px 56px rgba(0, 0, 0, 0.95), 0 10px 24px rgba(0, 0, 0, 0.80);
+}
+body[data-ds-dark-theme] .dss-root .dss-pane {
+  background: #3a3a40;
+}
+body[data-ds-dark-theme] .dss-root .dss-pane[data-active="true"] {
+  background: #000;
+}
+body[data-ds-dark-theme] .dss-root .dss-pane:not([data-active="true"]) .dss-pane-header:not([data-status]) {
+  background: #3a3a40;
+}
+body[data-ds-dark-theme] .dss-root .dss-pane[data-active="true"] .dss-pane-header:not([data-status]) {
+  background: #000;
+}
+body[data-ds-dark-theme] .dss-root .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  background: #000;
+}
+body[data-ds-dark-theme] .dss-root .dss-pane[data-active="true"] [data-composer-seat] {
+  background: transparent;
+  --dsw-specific-menu: #000;
+  --dsw-specific-input-major: #000;
+}
+.dss-root:not([data-single-pane="true"]) .dss-pane[data-active="true"] {
+  z-index: 3;
+  background: #ffffff;
+}
+body:not([data-ds-dark-theme]) .dss-root {
+  background: #f0f0f3;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane {
+  background: #f0f0f3;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane[data-active="true"] {
+  background: #ffffff;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane:not([data-active="true"]) .dss-pane-header:not([data-status]) {
+  background: #f0f0f3;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane[data-active="true"] .dss-pane-header:not([data-status]) {
+  background: #ffffff;
+}
+body:not([data-ds-dark-theme]) .dss-root:not([data-single-pane="true"]) .dss-pane:not([data-active="true"]) {
+  opacity: 0.78;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane[data-active="true"] [data-composer-seat] {
+  background: transparent;
+  --dsw-specific-menu: #ffffff;
+  --dsw-specific-input-major: #ffffff;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  background: #ffffff;
+}
+.dss-root:not([data-single-pane="true"]):not([data-header-style="card"]) .dss-pane[data-active="true"] {
+  border-radius: 10px;
+}
+.dss-root:not([data-single-pane="true"]):not([data-header-style="card"]) .dss-pane[data-active="true"] .dss-pane-header {
+  border-top-left-radius: 10px;
+  border-top-right-radius: 10px;
+}
+.dss-root:not([data-single-pane="true"]):not([data-header-style="card"]) .dss-pane[data-active="true"] .dss-pane-body {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"] .dss-pane-header {
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"] .dss-pane-body {
+  border-bottom-left-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+@keyframes dss-halo-expand {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(var(--dss-halo-rgb), 0.35);
+    opacity: 0.55;
+  }
+  50% {
+    box-shadow: 0 0 18px 6px rgba(var(--dss-halo-rgb), 0.8);
+    opacity: 1;
+  }
+}
+.dss-active-halo {
+  --dss-halo-rgb: 0, 0, 0;
+  --dss-halo-blur: calc(36px * var(--dss-halo-level, 0.5));
+  --dss-halo-spread: calc(12px * var(--dss-halo-level, 0.5));
+  --dss-halo-alpha: min(1, calc(1.6 * var(--dss-halo-level, 0.5)));
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+  border-radius: inherit;
+  box-shadow: 0 0 var(--dss-halo-blur) var(--dss-halo-spread) rgba(var(--dss-halo-rgb), var(--dss-halo-alpha));
+  opacity: 1;
+}
+.dss-root[data-focus-alert="true"] .dss-active-halo {
+  animation: dss-halo-expand 2.2s ease-in-out infinite;
+}
+body[data-ds-dark-theme] .dss-active-halo {
+  --dss-halo-rgb: 255, 255, 255;
+}
+.dss-root .dss-pane[data-active="true"]:has(> .dss-pane-header[data-status="running"]) .dss-active-halo {
+  --dss-halo-rgb: 255, 212, 0;
+}
+.dss-root .dss-pane[data-active="true"]:has(> .dss-pane-header[data-status="pending"]) .dss-active-halo {
+  --dss-halo-rgb: 230, 0, 18;
+}
+.dss-root .dss-pane[data-active="true"]:has(> .dss-pane-header[data-status="done"]) .dss-active-halo {
+  --dss-halo-rgb: 34, 197, 94;
+}
+.dss-root[data-header-style="card"] .dss-active-halo {
+  border-radius: 8px;
+}
+.dss-root[data-single-pane="true"] .dss-active-halo {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dss-root[data-focus-alert="true"] .dss-active-halo {
+    animation: none;
+  }
+}
+.dss-picker-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 5px;
+  box-sizing: border-box;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.04)), var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -2px 0 rgba(0, 0, 0, 0.10), 0 2px 4px rgba(15, 23, 42, 0.22);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+}
+.dss-picker-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-picker-btn:active {
+  transform: translateY(1px);
+  background: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.dss-picker-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.dss-root[data-header-style="bar"] .dss-pane[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--dss-frame-line), var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root[data-header-style="bar"] .dss-pane[data-active="true"] .dss-pane-header {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, var(--dsw-alias-bg-base));
+  box-shadow: inset 3px 0 0 0 var(--dsw-alias-state-business-primary);
+}
+.dss-root[data-header-style="bar"] .dss-pane[data-active="true"] .dss-title {
+  font-weight: 600;
+}
+.dss-root[data-header-style="underline"] .dss-pane[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--dss-frame-line), var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root[data-header-style="underline"] .dss-title {
+  color: var(--dsw-alias-label-secondary);
+}
+.dss-root[data-header-style="underline"] .dss-pane[data-active="true"] .dss-title {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 0 var(--dsw-alias-state-business-primary);
+}
+.dss-root[data-header-style="card"] .dss-pane {
+  border: 2px solid var(--dsw-alias-bg-base);
+  border-radius: 8px;
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"] {
+  box-shadow: var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border: 3px solid var(--dss-frame-line);
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 6;
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"] .dss-pane-header {
+  box-shadow: none;
+}
+.dss-root[data-header-style="card"] .dss-pane-header {
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-base));
+  box-shadow: inset 0 -1px 0 0 var(--dsw-alias-state-business-primary);
+}
+.dss-root[data-header-style="card"] .dss-pane[data-active="true"] .dss-title {
+  font-weight: 600;
+}
+.dss-root[data-header-style="pill"] .dss-pane[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--dss-frame-line), var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root[data-header-style="pill"] .dss-title {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, var(--dsw-alias-bg-base));
+  border: 1px solid var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-primary);
+}
+.dss-root[data-header-style="pill"] .dss-pane[data-active="true"] .dss-title {
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-color);
+  border-color: transparent;
+  font-weight: 600;
+}
+.dss-root[data-header-style="minimal"] .dss-pane[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--dss-frame-line), var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root[data-header-style="minimal"] .dss-title {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.dss-root[data-header-style="minimal"] .dss-pane[data-active="true"] .dss-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.dss-root[data-single-pane="true"] .dss-pane[data-active="true"] {
+  box-shadow: none;
+}
+.dss-root[data-single-pane="true"][data-header-style="card"] .dss-pane[data-active="true"] {
+  box-shadow: var(--dsw-elevation-soft);
+}
+.dss-root[data-single-pane="true"][data-header-style="card"] .dss-pane[data-active="true"]::after {
+  display: none;
+}
+.dss-root[data-single-pane="true"][data-header-style="card"] .dss-pane[data-active="true"] .dss-pane-header {
+  box-shadow: inset 0 -1px 0 0 var(--dsw-alias-state-business-primary);
+}
+.dss-pane-header[data-status="running"] {
+  --dss-header-bg: #ffd400;
+  --dss-header-fg: #1a1200;
+}
+.dss-pane-header[data-status="pending"] {
+  --dss-header-bg: #e60012;
+  --dss-header-fg: #ffffff;
+}
+.dss-pane-header[data-status="done"] {
+  --dss-header-bg: #22c55e;
+  --dss-header-fg: #052e16;
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status] {
+  background: var(--dss-header-bg);
+  color: var(--dss-header-fg);
+  border-bottom-color: var(--dss-header-bg);
+  animation: dss-header-blink 2.2s ease-in-out infinite;
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status="pending"] {
+  animation-duration: 2.2s;
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status] .dss-title {
+  color: var(--dss-header-fg);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status] .dss-title-text {
+  color: var(--dss-header-fg);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status] .dss-picker-btn {
+  color: var(--dss-header-fg);
+}
+.dss-root[data-header-style] .dss-pane .dss-pane-header[data-status] .dss-picker-btn:hover {
+  background: var(--dss-header-fg);
+  color: var(--dss-header-bg);
+}
+.dss-pane-header[data-status="running"] .dss-status {
+  --dss-status-bg: var(--dss-header-fg);
+  --dss-status-fg: var(--dss-header-bg);
+}
+.dss-pane-header[data-status="pending"] .dss-status {
+  --dss-status-bg: var(--dss-header-fg);
+  --dss-status-fg: var(--dss-header-bg);
+}
+.dss-pane-header[data-status="done"] .dss-status {
+  --dss-status-bg: var(--dss-header-fg);
+  --dss-status-fg: var(--dss-header-bg);
+}
+@keyframes dss-header-blink {
+  0%, 100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.2);
+  }
+}
+.dss-picker-workspace {
+  font-weight: 600;
+}
+.dss-picker-workspace .dss-picker-label {
+  color: var(--dsw-alias-label-primary);
+}
+.dss-picker-plus {
+  flex: none;
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 5px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+.dss-picker-workspace:hover .dss-picker-plus,
+.dss-picker-workspace[data-active="true"] .dss-picker-plus {
+  color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-state-business-primary);
+}
+.dss-picker-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+.dss-picker-sort-label {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+.dss-picker-sort {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  box-sizing: border-box;
+}
+.dss-picker {
+  position: absolute;
+  top: 38px;
+  left: 8px;
+  right: 8px;
+  z-index: 80;
+  max-height: min(320px, calc(100% - 46px));
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: var(--dsw-elevation-panel);
+  box-sizing: border-box;
+}
+.dss-picker-title {
+  padding: 4px 4px 2px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.dss-picker-search {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  box-sizing: border-box;
+  outline: none;
+}
+.dss-picker-search::placeholder { color: var(--dsw-alias-label-tertiary); }
+.dss-picker-search:focus { border-color: var(--dsw-alias-state-business-primary); }
+.dss-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.dss-picker-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dss-picker-other {
+  flex: none;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.dss-picker-check {
+  flex: none;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dss-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dss-picker-item:hover,
+.dss-picker-item[data-active="true"] { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-picker-item[data-current="true"] {
+  color: var(--dsw-alias-state-business-primary);
+}
+.dss-picker-item[data-clear="true"] {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 0 0 6px 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+.dss-picker-empty {
+  padding: 6px 8px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+.dss-pane-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.dss-pane-body [data-conversation-content] { height: 100%; }
+.dss-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.dss-empty-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.dss-empty-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 1px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 4px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.55), rgba(0, 0, 0, 0.04)), var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(15, 23, 42, 0.16);
+  vertical-align: -3px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.dss-empty-key:hover {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+.dss-empty-key svg { display: block; width: 10px; height: 10px; }
+.dss-rename {
+  gap: 8px;
+}
+.dss-rename-input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  box-sizing: border-box;
+  outline: none;
+}
+.dss-rename-input:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+.dss-rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dss-rename-action {
+  padding: 4px 10px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.dss-rename-action[data-primary="true"] {
+  background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-on-color);
+  border-color: transparent;
+}
+.dss-pane:not([data-active="true"]) [data-composer-seat] { display: none !important; }
+.dss-pane[data-active="true"] [data-composer-seat] {
+  position: fixed;
+  left: var(--dss-band-left, 0px);
+  width: var(--dss-band-width, 100%);
+  bottom: var(--dss-band-bottom, 0px);
+  height: calc(var(--dss-composer-h, 140px) + var(--dss-composer-headroom, 10px) + var(--dss-composer-extra, 0px));
+  padding-top: var(--dss-composer-headroom, 10px);
+  overflow-y: visible;
+  overscroll-behavior: contain;
+  z-index: 40;
+  box-sizing: border-box;
+}
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  min-height: calc(var(--dss-composer-h, 140px) - 48px);
+}
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  box-shadow: var(--dss-float-rim), var(--dss-float-shadow);
+}
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] [data-input-scroll] {
+  flex: 1 1 auto;
+}
+.dss-root[data-focus-pane="true"] .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  transition: box-shadow 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dss-root[data-focus-float="true"] .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
+  box-shadow: var(--dss-focus-float-rim), var(--dss-focus-float-shadow);
+}
+body.dss-focus-active [role="menu"],
+body.dss-focus-active [role="listbox"],
+body.dss-focus-active [role="dialog"],
+body.dss-focus-active [role="alertdialog"],
+body.dss-focus-active [role="tooltip"] {
+  z-index: 3000 !important;
+}
+/* 输入框下方的统计/运行信息行（StatsPills / ContextMeter）必须位于卡片浮起阴影之上，避免被暗色阴影压暗。 */
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-composer-seat] [data-composer-dock] {
+  position: relative;
+  z-index: 1;
+}
+.dss-root .dss-pane[data-active="true"] [data-composer-seat] [data-composer-dock],
+.dss-root .dss-pane[data-active="true"] [data-composer-seat] [data-composer-dock] * {
+  color: var(--dsw-alias-label-primary);
+}
+.dss-root[data-takeover="true"] .dss-pane[data-active="true"] [data-composer-seat] {
+  height: auto;
+  max-height: none;
+  padding-top: 0;
+  overflow-y: visible;
+}
+.dss-root[data-takeover="true"][data-dock="top"] .dss-pane[data-active="true"] [data-composer-seat] {
+  top: var(--dss-band-top, 0px);
+  bottom: auto;
+}
+.dss-vline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  margin-left: -4px;
+  cursor: col-resize;
+  z-index: 20;
+  touch-action: none;
+}
+.dss-vline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background: var(--dsw-alias-border-l3);
+}
+.dss-vline:hover::before,
+.dss-vline[data-dragging="true"]::before {
+  width: 2px;
+  background: var(--dsw-alias-state-business-primary);
+}
+.dss-hline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  margin-top: -4px;
+  cursor: row-resize;
+  z-index: 20;
+  touch-action: none;
+}
+.dss-hline::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+  background: var(--dsw-alias-border-l3);
+}
+.dss-hline:hover::before,
+.dss-hline[data-dragging="true"]::before {
+  height: 2px;
+  background: var(--dsw-alias-state-business-primary);
+}
+.dss-vline[data-preview="true"],
+.dss-hline[data-preview="true"] { pointer-events: none; }
+.dss-vline[data-preview="true"]::before,
+.dss-hline[data-preview="true"]::before {
+  background: var(--dsw-alias-state-business-primary);
+  opacity: 0.65;
+}
+.dss-vhandle {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 10px;
+  height: 36px;
+  transform: translateY(-50%);
+  cursor: col-resize;
+  z-index: 30;
+  touch-action: none;
+}
+.dss-vhandle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 4px;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 2px;
+  background: var(--dsw-alias-label-tertiary);
+}
+.dss-vhandle:hover::before { background: var(--dsw-alias-state-business-primary); }
+.dss-hhandle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 32px;
+  height: 10px;
+  transform: translateX(-50%);
+  cursor: row-resize;
+  z-index: 30;
+  touch-action: none;
+}
+.dss-hhandle::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 32px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--dsw-alias-label-tertiary);
+}
+.dss-hhandle:hover::before { background: var(--dsw-alias-state-business-primary); }
+.dss-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+`
+
+const DSS_HEADER_STYLE_KEYS = {
+  bar: 'styleBar',
+  underline: 'styleUnderline',
+  card: 'styleCard',
+  pill: 'stylePill',
+  minimal: 'styleMinimal',
+}
+
+// 空布局 fallback：只读，避免每渲染新建对象触发下游无谓重渲染。
+const EMPTY_COLUMNS = [{ split: null, sessions: [null] }]
+const EMPTY_VERTICAL = []
+const EMPTY_ACTIVE = { col: 0, row: 0 }
+const EMPTY_REFS = new Map()
+const EMPTY_BY_ID = {}
+
+function dssLabel(t, key) {
+  try {
+    const value = typeof t === 'function' ? t(key) : null
+    if (typeof value === 'string' && value.length > 0) return value
+  } catch {
+    // 翻译异常时回退到 key，避免中断渲染
+  }
+  return String(key)
+}
+
+function dssStatusOf(statusMap, id) {
+  if (!id || !statusMap) return undefined
+  try {
+    if (typeof statusMap.get === 'function') return statusMap.get(id)
+    return statusMap[id]
+  } catch {
+    return undefined
+  }
+}
+
+function dssClampFraction(raw) {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0.5
+  return Math.min(1 - 1e-6, Math.max(1e-6, raw))
+}
+
+function dssFractionFromPx(pos, start, size) {
+  if (typeof pos !== 'number' || !Number.isFinite(pos) || !(size > 0)) return null
+  return dssClampFraction((pos - start) / size)
+}
+
+function dssCapturePointer(el, pointerId) {
+  try {
+    if (el && typeof el.setPointerCapture === 'function' && pointerId !== undefined) {
+      el.setPointerCapture(pointerId)
+    }
+  } catch {
+    // pointer capture 失败不阻塞 window 监听兜底
+  }
+}
+
+function dssReleasePointer(el, pointerId) {
+  try {
+    if (el && typeof el.releasePointerCapture === 'function' && pointerId !== undefined) {
+      const has = typeof el.hasPointerCapture === 'function' ? el.hasPointerCapture(pointerId) : true
+      if (has) el.releasePointerCapture(pointerId)
+    }
+  } catch {
+    // 释放失败忽略
+  }
+}
+
+function dssColumnRect(el) {
+  const parent = el && el.parentElement
+  if (!parent || typeof parent.getBoundingClientRect !== 'function') return null
+  return parent.getBoundingClientRect()
+}
+
+// 渲染兜底：React.Component 在极简测试桩中可能缺失，提供安全基类。
+const DssErrorBoundaryBase = typeof React.Component === 'function'
+  ? React.Component
+  : class {
+    constructor(props) { this.props = props }
+  }
+
+export class ErrorBoundary extends DssErrorBoundaryBase {
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+    this.handleDisable = this.handleDisable.bind(this)
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  componentDidCatch(error, info) {
+    try {
+      console.error('session-split render error', error, info)
+    } catch {
+      // console 不可用不影响降级渲染
+    }
+  }
+
+  handleDisable() {
+    try {
+      if (this.props && typeof this.props.disable === 'function') this.props.disable()
+    } catch {
+      // 关闭失败不抛出
+    }
+  }
+
+  render() {
+    if (!this.state || !this.state.hasError) {
+      return this.props && this.props.children !== undefined ? this.props.children : null
+    }
+    const t = this.props ? this.props.t : undefined
+    return dssEl('div', {
+      className: 'dss-error',
+      role: 'alert',
+    }, [
+      dssEl('div', { key: 'error-message', className: 'dss-error-message' }, dssLabel(t, 'renderError')),
+      dssEl('button', {
+        key: 'error-disable',
+        type: 'button',
+        className: 'dss-split-button',
+        onClick: this.handleDisable,
+      }, dssLabel(t, 'closeSplit')),
+    ])
+  }
+}
+
+// 常驻宿主原生会话头部工具区的开关按钮：仅在分屏未启用时渲染，点击启用。
+export function SplitToggleButton(props) {
+  const { useSplit, enable, t } = props || {}
+  const enabled = useSplit(state => state.enabled)
+  if (enabled) return null
+  const label = dssLabel(t, 'split')
+  return dssEl('button', {
+    type: 'button',
+    className: 'dss-toggle-button',
+    'aria-label': label,
+    title: label,
+    onClick: () => enable(),
+  }, label)
+}
+
+// session scope：每个格内渲染宿主 conversation.content（正文 + composer），固定底部布局。
+export function SessionSplitPane(props) {
+  const { renderFactorySlot } = props || {}
+  // 空白/加载/hero 一律固定底部输入布局，避免嵌入的会话把 composer 居中。
+  const phase = 'active'
+  const hero = false
+  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero })
+}
+
+// 窗格会话内容子树：模块级 memo 边界，根组件重渲染时若 sessionRef/SessionProvider/renderSlot
+// 未变则跳过整个 ChatView/消息列表子树；仅在 SessionProvider 自身 store 变化时更新。
+function PaneConversation(props) {
+  const { sessionRef, SessionProvider, renderSlot } = props
+  return dssEl(SessionProvider, { session: sessionRef }, renderSlot('session-split.pane', {}))
+}
+const MemoPaneConversation = typeof React.memo === 'function'
+  ? React.memo(PaneConversation, (a, b) => a.sessionRef === b.sessionRef && a.SessionProvider === b.SessionProvider && a.renderSlot === b.renderSlot)
+  : PaneConversation
+
+// root scope：工具条 + 动态分格空间（列/行/分割线/控制点）+ 共用输入框测量。
+export function SessionSplitRoot(props) {
+  const {
+    useSplit,
+    addVertical,
+    moveVertical,
+    removeVertical,
+    addHorizontal,
+    moveHorizontal,
+    removeHorizontal,
+    setCellSession,
+    createSessionInWorkspace,
+    renameSession,
+    activateCell,
+    resetLayout,
+    setInputHeight,
+    setHeaderStyle,
+    setStrongFocus,
+    setHaloLevel,
+    disable,
+    renderSlot,
+    SessionProvider,
+    useSessions,
+    useWorkspaces,
+    useSessionStatus,
+    t,
+  } = props
+
+  const verticalState = useSplit(s => s.vertical)
+  const columnsState = useSplit(s => s.columns)
+  const activeState = useSplit(s => s.active)
+  const refsState = useSplit(s => s.refs)
+  const inputHeightState = useSplit(s => s.inputHeight)
+  const headerStyleState = useSplit(s => s.headerStyle)
+  const strongFocusState = useSplit(s => s.strongFocus)
+  const haloLevelState = useSplit(s => s.haloLevel)
+  const byIdState = useSessions(s => s.byId)
+  const sessionIds = useSessions(s => s.ids)
+  const archivedSessionIds = useWorkspaces(s => s.archivedSessionIds)
+  const workspaceItems = useWorkspaces(s => s.items)
+  const statusMap = useSessionStatus(snapshot => snapshot)
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  const [picker, setPicker] = React.useState(null)
+  const [wsPicker, setWsPicker] = React.useState(null)
+  const [renameTarget, setRenameTarget] = React.useState(null)
+  const [renameValue, setRenameValue] = React.useState('')
+  const [focusPane, setFocusPane] = React.useState(null)
+  const [verticalAnim, setVerticalAnim] = React.useState(null)
+  const [pickerQuery, setPickerQuery] = React.useState('')
+  const [pickerActive, setPickerActive] = React.useState(-1)
+  const [pickerSort, setPickerSort] = React.useState(() => {
+    try {
+      const win = typeof window !== 'undefined' ? window : null
+      const raw = win && win.localStorage ? win.localStorage.getItem(PICKER_SORT_KEY) : null
+      return raw === 'name' || raw === 'workspace' || raw === 'time' ? raw : 'time'
+    } catch {
+      return 'time'
+    }
+  })
+  const changePickerSort = (value) => {
+    const next = value === 'name' || value === 'workspace' || value === 'time' ? value : 'time'
+    setPickerSort(next)
+    setPickerActive(0)
+    try {
+      const win = typeof window !== 'undefined' ? window : null
+      if (win && win.localStorage) win.localStorage.setItem(PICKER_SORT_KEY, next)
+    } catch {}
+  }
+  const closeRename = () => {
+    setRenameTarget(null)
+    setRenameValue('')
+  }
+  const closePicker = () => {
+    setPicker(null)
+    setWsPicker(null)
+    closeRename()
+    setPickerQuery('')
+    setPickerActive(-1)
+    if (picker) {
+      const trigger = pickerTriggerRef.current
+      if (trigger && trigger.isConnected !== false) {
+        try { trigger.focus() } catch {}
+      }
+    }
+  }
+  const [dragging, setDragging] = React.useState(false)
+  const [preview, setPreview] = React.useState(null)
+  const rootRef = React.useRef(null)
+  const spaceRef = React.useRef(null)
+  const dragCleanupRef = React.useRef(null)
+  const mountedRef = React.useRef(true)
+  const liveRef = React.useRef(null)
+  const measureRef = React.useRef(null)
+  const pickerTriggerRef = React.useRef(null)
+  const fixedCBRef = React.useRef(undefined)
+  const inputHeightRef = React.useRef(INPUT_HEIGHT_DEFAULT)
+  const focusBandRef = React.useRef(null)
+
+  const focusTargetRect = () => {
+    const win = typeof window !== 'undefined' ? window : null
+    const width = win && Number.isFinite(win.innerWidth) ? win.innerWidth : 0
+    const height = win && Number.isFinite(win.innerHeight) ? win.innerHeight : 0
+    return focusPaneRect(width, height, 30)
+  }
+  const enterFocus = (col, row) => {
+    const root = rootRef.current
+    if (!root) return
+    let pane = null
+    try {
+      pane = root.querySelector('.dss-pane[data-col="' + col + '"][data-row="' + row + '"]')
+    } catch {}
+    if (!pane || typeof pane.getBoundingClientRect !== 'function') return
+    const r = pane.getBoundingClientRect()
+    if (!r || r.width <= 0 || r.height <= 0) return
+    activateCell(col, row)
+    closePicker()
+    setMenuOpen(false)
+    const origin = { left: r.left, top: r.top, width: r.width, height: r.height }
+    setFocusPane({
+      col,
+      row,
+      phase: 'from',
+      origin,
+      rect: { ...origin },
+      to: focusTargetRect(),
+    })
+  }
+  const exitFocus = () => {
+    setFocusPane(prev => {
+      if (!prev || prev.phase === 'closing') return prev
+      let dest = prev.origin
+      try {
+        const root = rootRef.current
+        const holder = root && typeof root.querySelector === 'function'
+          ? root.querySelector('.dss-pane-placeholder[data-col="' + prev.col + '"][data-row="' + prev.row + '"]')
+          : null
+        if (holder && typeof holder.getBoundingClientRect === 'function') {
+          const r = holder.getBoundingClientRect()
+          if (r.width > 0 && r.height > 0) dest = { left: r.left, top: r.top, width: r.width, height: r.height }
+        }
+      } catch {}
+      return { ...prev, phase: 'closing', rect: dest }
+    })
+    setMenuOpen(false)
+    closePicker()
+  }
+  const requestExitFocus = () => {
+    if (menuOpen || picker || wsPicker || renameTarget) return
+    exitFocus()
+  }
+
+  const startVerticalAnimation = (from, to, commit) => {
+    if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length) return
+    if (!from.every(v => typeof v === 'number' && Number.isFinite(v)) || !to.every(v => typeof v === 'number' && Number.isFinite(v))) return
+    const now = (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now()
+    const same = from.every((v, i) => Math.abs(v - to[i]) < 0.0001)
+    if (same) {
+      if (commit === 'move' && from.length === 1 && typeof moveVertical === 'function') moveVertical(0, to[0])
+      setVerticalAnim(null)
+      return
+    }
+    setVerticalAnim({ from: [...from], to: [...to], value: [...from], startedAt: now, commit: commit === 'move' ? 'move' : 'none' })
+  }
+  const startVerticalRebalance = (from, to) => startVerticalAnimation([from], [to], 'move')
+
+  const vertical = Array.isArray(verticalState) ? verticalState : EMPTY_VERTICAL
+  const rawColumns = Array.isArray(columnsState) && columnsState.length > 0 ? columnsState : null
+  const columns = rawColumns || EMPTY_COLUMNS
+  const singlePane = cellCount({ columns }) <= 1
+  const active = activeState && typeof activeState === 'object' ? activeState : EMPTY_ACTIVE
+  const activeCol = typeof active.col === 'number' ? active.col : 0
+  const activeRow = typeof active.row === 'number' ? active.row : 0
+  const inputHeight = typeof inputHeightState === 'number' && Number.isFinite(inputHeightState)
+    ? Math.min(INPUT_HEIGHT_MAX, Math.max(INPUT_HEIGHT_MIN, Math.round(inputHeightState)))
+    : INPUT_HEIGHT_DEFAULT
+  const headerStyle = HEADER_STYLES.includes(headerStyleState) ? headerStyleState : HEADER_STYLE_DEFAULT
+  const strongFocus = strongFocusState !== false
+  const haloLevel = typeof haloLevelState === 'number' && Number.isFinite(haloLevelState)
+    ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(haloLevelState)))
+    : HALO_LEVEL_DEFAULT
+  const refs = refsState && typeof refsState.get === 'function' ? refsState : EMPTY_REFS
+  const byId = byIdState && typeof byIdState === 'object' ? byIdState : EMPTY_BY_ID
+  liveRef.current = { vertical, columns, activeCol, activeRow }
+  inputHeightRef.current = inputHeight
+  focusBandRef.current = focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') ? focusPane.to : null
+
+  React.useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      const stop = dragCleanupRef.current
+      dragCleanupRef.current = null
+      if (typeof stop === 'function') {
+        try { stop() } catch {}
+      }
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (!picker) return undefined
+    try {
+      const win = typeof window !== 'undefined' ? window : null
+      const coarse = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches)
+      if (coarse) return undefined
+      const root = rootRef.current
+      const input = root && typeof root.querySelector === 'function'
+        ? root.querySelector('.dss-picker-search')
+        : null
+      if (input && typeof input.focus === 'function') input.focus()
+    } catch {
+      // 聚焦失败不阻塞渲染
+    }
+    return undefined
+  }, [picker])
+  React.useEffect(() => {
+    if (!renameTarget) return undefined
+    try {
+      const root = rootRef.current
+      const input = root && typeof root.querySelector === 'function'
+        ? root.querySelector('.dss-rename-input')
+        : null
+      if (input && typeof input.focus === 'function') {
+        input.focus()
+        if (typeof input.select === 'function') input.select()
+      }
+    } catch {
+      // 聚焦失败不阻塞渲染
+    }
+    return undefined
+  }, [renameTarget])
+
+  React.useEffect(() => {
+    if (!menuOpen && !picker && !wsPicker && !renameTarget) return undefined
+    const win = typeof window !== 'undefined' ? window : null
+    if (!win || typeof win.addEventListener !== 'function') return undefined
+    const popupSelector = '.dss-menu, .dss-split-button, .dss-picker, .dss-picker-btn, .dss-rename'
+    const isInsidePopup = (target) => {
+      try {
+        const el = target && typeof target.closest === 'function'
+          ? target
+          : (target && target.parentElement)
+        return !!(el && typeof el.closest === 'function' && el.closest(popupSelector))
+      } catch {
+        return false
+      }
+    }
+    const onPointerDown = (event) => {
+      if (isInsidePopup(event && event.target)) return
+      setMenuOpen(false)
+      closePicker()
+    }
+    const onKeyDown = (event) => {
+      if (!event) return
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      closePicker()
+    }
+    win.addEventListener('pointerdown', onPointerDown)
+    win.addEventListener('keydown', onKeyDown)
+    return () => {
+      try { win.removeEventListener('pointerdown', onPointerDown) } catch {}
+      try { win.removeEventListener('keydown', onKeyDown) } catch {}
+    }
+  }, [menuOpen, picker, wsPicker, renameTarget])
+
+  React.useEffect(() => {
+    if (!focusPane || focusPane.phase === 'closing') return undefined
+    const win = typeof window !== 'undefined' ? window : null
+    if (!win || typeof win.addEventListener !== 'function') return undefined
+    const onKeyDown = (event) => {
+      if (!event) return
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key !== 'Escape') return
+      if (menuOpen || picker || wsPicker || renameTarget) return
+      if (isHostOverlayOpen()) return
+      if (typeof event.preventDefault === 'function') event.preventDefault()
+      exitFocus()
+    }
+    win.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      try { win.removeEventListener('keydown', onKeyDown, true) } catch {}
+    }
+  }, [focusPane, menuOpen, picker, wsPicker, renameTarget])
+
+  React.useEffect(() => {
+    const doc = typeof document !== 'undefined' ? document : null
+    const body = doc && doc.body
+    if (!body || !body.classList) return undefined
+    const active = !!focusPane
+    if (active) body.classList.add('dss-focus-active')
+    else body.classList.remove('dss-focus-active')
+    return () => {
+      try { body.classList.remove('dss-focus-active') } catch {}
+    }
+  }, [focusPane ? 'active' : 'inactive'])
+
+  React.useLayoutEffect(() => {
+    if (!focusPane) return undefined
+    const win = typeof window !== 'undefined' ? window : null
+    if (focusPane.phase === 'from') {
+      let id = 0
+      const go = () => {
+        setFocusPane(prev => prev && prev.phase === 'from' ? { ...prev, phase: 'to', rect: prev.to } : prev)
+      }
+      if (win && typeof win.requestAnimationFrame === 'function') id = win.requestAnimationFrame(go)
+      else id = setTimeout(go, 16)
+      return () => {
+        try {
+          if (win && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id)
+          else clearTimeout(id)
+        } catch {}
+      }
+    }
+    if (focusPane.phase === 'to' || focusPane.phase === 'closing') {
+      const phase = focusPane.phase
+      const timer = setTimeout(() => {
+        setFocusPane(prev => {
+          if (!prev || prev.phase !== phase) return prev
+          return phase === 'to' ? { ...prev, phase: 'steady' } : null
+        })
+      }, 300)
+      return () => {
+        try { clearTimeout(timer) } catch {}
+      }
+    }
+    return undefined
+  }, [focusPane && focusPane.phase, focusPane && focusPane.col, focusPane && focusPane.row])
+
+  React.useEffect(() => {
+    if (!focusPane || focusPane.phase === 'closing') return undefined
+    const win = typeof window !== 'undefined' ? window : null
+    if (!win || typeof win.addEventListener !== 'function') return undefined
+    const onResize = () => {
+      setFocusPane(prev => {
+        if (!prev || prev.phase === 'closing' || prev.phase === 'from') return prev
+        const to = focusTargetRect()
+        return { ...prev, to, rect: to }
+      })
+    }
+    win.addEventListener('resize', onResize)
+    return () => {
+      try { win.removeEventListener('resize', onResize) } catch {}
+    }
+  }, [focusPane && focusPane.col, focusPane && focusPane.row, focusPane && focusPane.phase])
+
+  React.useEffect(() => {
+    if (!verticalAnim) return undefined
+    const win = typeof window !== 'undefined' ? window : null
+    if (!win) return undefined
+    const { from, to, startedAt, commit } = verticalAnim
+    const duration = 280
+    let raf = 0
+    let cancelled = false
+    const finish = () => {
+      setVerticalAnim(null)
+      if (commit === 'move' && typeof moveVertical === 'function' && to.length === 1) moveVertical(0, to[0])
+    }
+    const tick = (now) => {
+      if (cancelled) return
+      const ts = typeof now === 'number' ? now : ((typeof performance !== 'undefined' && performance && typeof performance.now === 'function') ? performance.now() : Date.now())
+      const t = Math.min(1, Math.max(0, (ts - startedAt) / duration))
+      if (t >= 1) {
+        finish()
+        return
+      }
+      const eased = 1 - Math.pow(1 - t, 3)
+      const value = from.map((v, i) => v + (to[i] - v) * eased)
+      setVerticalAnim(prev => (prev && prev.startedAt === startedAt ? { ...prev, value } : prev))
+      raf = win.requestAnimationFrame(tick)
+    }
+    if (typeof win.requestAnimationFrame === 'function') raf = win.requestAnimationFrame(tick)
+    else finish()
+    return () => {
+      cancelled = true
+      try { if (raf && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(raf) } catch {}
+    }
+  }, [verticalAnim && verticalAnim.startedAt])
+
+  React.useLayoutEffect(() => {
+    const root = rootRef.current
+    const win = typeof window !== 'undefined' ? window : null
+    if (!root || !win) return undefined
+    // 缓存 fixed 定位包含块祖先：首次运行检测一次并存入 ref，后续 active 变化复用。
+    if (fixedCBRef.current === undefined) {
+      let detected = null
+      try {
+        const doc = win.document || (typeof document !== 'undefined' ? document : null)
+        const docEl = doc ? doc.documentElement : null
+        let node = root.parentElement
+        while (node) {
+          const cs = typeof win.getComputedStyle === 'function' ? win.getComputedStyle(node) : null
+          if (cs && createsFixedContainingBlock({
+            transform: cs.transform,
+            perspective: cs.perspective,
+            filter: cs.filter,
+            backdropFilter: cs.backdropFilter,
+            contain: cs.contain,
+            willChange: cs.willChange,
+          })) {
+            detected = node
+            break
+          }
+          if (node === docEl) break
+          node = node.parentElement
+        }
+      } catch {
+        detected = null
+      }
+      fixedCBRef.current = detected
+    }
+    const activePaneSelector = '.dss-pane[data-active="true"]'
+    const fallbackSelector = '[data-chain-overlay-fallback="conversation.composer"]'
+    let disposed = false
+    let lastSeat = null
+    let lastTakeover = false
+    let lastComposerContent = null
+    const composerContentOf = (seat) => {
+      if (!seat) return null
+      try {
+        const stack = typeof seat.querySelector === 'function' ? seat.querySelector('[class*="composerStack"]') : null
+        if (stack) return stack
+      } catch {}
+      const wrapper = seat.firstElementChild
+      return wrapper && wrapper.firstElementChild ? wrapper.firstElementChild : null
+    }
+    const probeTakeover = () => {
+      const seat = root.querySelector(activePaneSelector + ' [data-composer-seat]')
+      const fallback = seat ? seat.querySelector(fallbackSelector) : null
+      const takeover = !!(fallback && fallback.style && fallback.style.display === 'none')
+      const content = composerContentOf(seat)
+      return { seat, takeover, content }
+    }
+    const measure = () => {
+      if (disposed) return
+      try {
+        const rect = root.getBoundingClientRect()
+        const fixedCB = fixedCBRef.current
+        let base
+        if (fixedCB) {
+          const cbRect = fixedCB.getBoundingClientRect()
+          base = { left: cbRect.left, top: cbRect.top, bottom: cbRect.bottom }
+        } else {
+          base = { left: 0, top: 0, bottom: win.innerHeight }
+        }
+        const band = focusBandRef.current || rect
+        root.style.setProperty('--dss-band-left', (band.left - base.left) + 'px')
+        root.style.setProperty('--dss-band-width', band.width + 'px')
+        root.style.setProperty('--dss-band-top', (band.top - base.top) + 'px')
+        root.style.setProperty('--dss-band-bottom', Math.max(0, base.bottom - (band.top + band.height)) + 'px')
+        const clamped = clampComposerHeight(inputHeightRef.current, rect.height)
+        root.style.setProperty('--dss-composer-h', clamped + 'px')
+        const pane = root.querySelector(activePaneSelector)
+        let paneRect = null
+        if (pane && typeof pane.getBoundingClientRect === 'function') {
+          paneRect = pane.getBoundingClientRect()
+        }
+        const probe = probeTakeover()
+        lastSeat = probe.seat
+        lastTakeover = probe.takeover
+        lastComposerContent = probe.content
+        if (probe.takeover) {
+          const dockTop = shouldDockTop(rect, paneRect)
+          root.setAttribute('data-takeover', 'true')
+          root.setAttribute('data-dock', dockTop ? 'top' : 'bottom')
+          root.style.setProperty('--dss-composer-extra', '0px')
+          try { syncTargets() } catch {}
+        } else {
+          root.removeAttribute('data-takeover')
+          root.removeAttribute('data-dock')
+          let extra = 0
+          if (probe.content && typeof probe.content.getBoundingClientRect === 'function') {
+            try {
+              const contentHeight = probe.content.getBoundingClientRect().height
+              extra = composerExtraHeight(contentHeight, clamped)
+            } catch {
+              extra = 0
+            }
+          }
+          root.style.setProperty('--dss-composer-extra', extra + 'px')
+          try { syncTargets() } catch {}
+        }
+      } catch {
+        // 测量失败时保留 CSS 变量默认值
+      }
+    }
+    let observer = null
+    let observedBody = null
+    let observedComposer = null
+    const syncTargets = () => {
+      if (!observer) return
+      try {
+        const body = root.querySelector(activePaneSelector + ' .dss-pane-body')
+        if (observedBody !== body) {
+          if (observedBody) {
+            try { observer.unobserve(observedBody) } catch {}
+          }
+          observedBody = body
+          if (body) {
+            try { observer.observe(body) } catch {}
+          }
+        }
+        const seat = root.querySelector(activePaneSelector + ' [data-composer-seat]')
+        const content = composerContentOf(seat)
+        if (observedComposer !== content) {
+          if (observedComposer) {
+            try { observer.unobserve(observedComposer) } catch {}
+          }
+          observedComposer = content
+          if (content) {
+            try { observer.observe(content) } catch {}
+          }
+        }
+      } catch {
+        // 目标解析失败时保持当前观察目标
+      }
+    }
+    let mutationObserver = null
+    let rafId = 0
+    let needMeasure = false
+    let needSync = false
+    let needProbe = false
+    const flush = () => {
+      if (disposed) return
+      rafId = 0
+      if (needProbe) {
+        needProbe = false
+        const probe = probeTakeover()
+        if (probe.seat !== lastSeat || probe.takeover !== lastTakeover || probe.content !== lastComposerContent) {
+          needMeasure = true
+          needSync = true
+        } else if (!observedComposer) {
+          needSync = true
+        }
+      }
+      const doMeasure = needMeasure
+      const doSync = needSync
+      needMeasure = false
+      needSync = false
+      if (doMeasure) measure()
+      if (doSync) syncTargets()
+    }
+    const requestFlush = () => {
+      if (disposed) return
+      if (typeof win.requestAnimationFrame === 'function') {
+        if (rafId) return
+        rafId = win.requestAnimationFrame(flush)
+        return
+      }
+      flush()
+    }
+    const scheduleMeasure = () => {
+      needMeasure = true
+      requestFlush()
+    }
+    const scheduleProbe = () => {
+      if (disposed) return
+      needProbe = true
+      requestFlush()
+    }
+    measureRef.current = measure
+    measure()
+    if (typeof ResizeObserver === 'function') {
+      try {
+        observer = new ResizeObserver(() => scheduleMeasure())
+        observer.observe(root)
+      } catch {
+        observer = null
+      }
+    }
+    syncTargets()
+    let syncRetryTimer = 0
+    const scheduleSyncRetry = () => {
+      if (disposed || observedComposer || syncRetryTimer) return
+      if (typeof win.setTimeout !== 'function') return
+      syncRetryTimer = win.setTimeout(() => {
+        syncRetryTimer = 0
+        if (disposed) return
+        syncTargets()
+        if (!observedComposer) scheduleSyncRetry()
+      }, 200)
+    }
+    scheduleSyncRetry()
+    if (typeof MutationObserver === 'function') {
+      try {
+        const mutationTarget = root.querySelector(activePaneSelector) || root
+        mutationObserver = new MutationObserver(() => {
+          scheduleProbe()
+        })
+        mutationObserver.observe(mutationTarget, { childList: true, subtree: true })
+      } catch {
+        mutationObserver = null
+      }
+    }
+    if (typeof win.addEventListener === 'function') win.addEventListener('resize', scheduleMeasure)
+    return () => {
+      disposed = true
+      measureRef.current = null
+      if (syncRetryTimer && typeof win.clearTimeout === 'function') {
+        try { win.clearTimeout(syncRetryTimer) } catch {}
+      }
+      syncRetryTimer = 0
+      if (rafId && typeof win.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(rafId) } catch {}
+      }
+      rafId = 0
+      if (observer) {
+        try { observer.disconnect() } catch {}
+      }
+      if (mutationObserver) {
+        try { mutationObserver.disconnect() } catch {}
+      }
+      if (typeof win.removeEventListener === 'function') win.removeEventListener('resize', scheduleMeasure)
+    }
+  }, [activeCol, activeRow])
+
+  // 输入时保护会话滚动位置：host 会把输入框视为 [data-conversation-scroll] 的后代，
+  // 某些浏览器/宿主的 caret 滚动逻辑会在输入时把会话滚向底部；当阅读者已上滚查看历史时，
+  // 输入事件后若滚动位置被非用户意图地改变，则恢复到输入前的 scrollTop（用户滚轮/触摸/点击
+  // 会话区或按导航键会取消保护，靠近底部时也不干预正常跟随）。
+  React.useEffect(() => {
+    const root = rootRef.current
+    const win = typeof window !== 'undefined' ? window : null
+    if (!root || !win || typeof root.addEventListener !== 'function') return undefined
+    const nowMs = () => (typeof win.performance === 'object' && win.performance && typeof win.performance.now === 'function'
+      ? win.performance.now()
+      : Date.now())
+    let guard = null
+    let rafId = 0
+    let timer = 0
+    let userIntentAt = -Infinity
+    const closestInComposer = (target) => {
+      try {
+        const el = target && typeof target.closest === 'function' ? target : (target && target.parentElement)
+        return !!(el && typeof el.closest === 'function' && el.closest('[data-composer-seat]'))
+      } catch {
+        return false
+      }
+    }
+    const activeScroller = () => {
+      try {
+        const pane = root.querySelector('.dss-pane[data-active="true"]')
+        return pane && typeof pane.querySelector === 'function' ? pane.querySelector('[data-conversation-scroll]') : null
+      } catch {
+        return null
+      }
+    }
+    const nearBottom = (sc, margin) => {
+      try {
+        const floor = sc.scrollHeight - sc.clientHeight
+        return sc.scrollTop >= floor - margin
+      } catch {
+        return true
+      }
+    }
+    const restore = () => {
+      rafId = 0
+      if (!guard) return
+      if (nowMs() > guard.expiresAt || nowMs() - userIntentAt < 120) {
+        guard = null
+        return
+      }
+      const sc = guard.scroller
+      if (!sc || sc.isConnected === false) {
+        guard = null
+        return
+      }
+      if (Math.abs(sc.scrollTop - guard.top) > 0.5) {
+        try { sc.scrollTop = guard.top } catch {}
+      }
+    }
+    const scheduleRestore = () => {
+      if (rafId) return
+      if (typeof win.requestAnimationFrame === 'function') rafId = win.requestAnimationFrame(restore)
+      else restore()
+    }
+    const arm = (target) => {
+      if (!closestInComposer(target)) return
+      const sc = activeScroller()
+      if (!sc || nearBottom(sc, 4)) return
+      const now = nowMs()
+      if (!guard || guard.scroller !== sc) guard = { scroller: sc, top: sc.scrollTop, expiresAt: now + 400 }
+      else guard.expiresAt = now + 400
+    }
+    const onBeforeInput = (event) => { arm(event && event.target) }
+    const onInput = (event) => {
+      arm(event && event.target)
+      if (!guard) return
+      if (timer && typeof win.clearTimeout === 'function') {
+        try { win.clearTimeout(timer) } catch {}
+      }
+      timer = typeof win.setTimeout === 'function'
+        ? win.setTimeout(() => { timer = 0; if (guard) scheduleRestore() }, 0)
+        : 0
+      scheduleRestore()
+    }
+    const onCompositionEnd = (event) => { arm(event && event.target) }
+    const onUserIntent = (event) => {
+      if (closestInComposer(event && event.target)) return
+      userIntentAt = nowMs()
+      guard = null
+    }
+    const onKeyDown = (event) => {
+      // 退格/删除时 caret 滚动可能发生在 beforeinput/input 之前，keydown 就要先记录 scrollTop。
+      if (closestInComposer(event && event.target)) {
+        arm(event && event.target)
+        return
+      }
+      userIntentAt = nowMs()
+      guard = null
+    }
+    const onScroll = (event) => {
+      if (!guard) return
+      if (event && event.target !== guard.scroller) return
+      if (nowMs() > guard.expiresAt || nowMs() - userIntentAt < 120) {
+        guard = null
+        return
+      }
+      restore()
+    }
+    root.addEventListener('beforeinput', onBeforeInput, true)
+    root.addEventListener('input', onInput, true)
+    root.addEventListener('compositionend', onCompositionEnd, true)
+    root.addEventListener('wheel', onUserIntent, true)
+    root.addEventListener('touchmove', onUserIntent, true)
+    root.addEventListener('pointerdown', onUserIntent, true)
+    root.addEventListener('keydown', onKeyDown, true)
+    root.addEventListener('scroll', onScroll, true)
+    return () => {
+      guard = null
+      if (rafId && typeof win.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(rafId) } catch {}
+      }
+      rafId = 0
+      if (timer && typeof win.clearTimeout === 'function') {
+        try { win.clearTimeout(timer) } catch {}
+      }
+      timer = 0
+      try { root.removeEventListener('beforeinput', onBeforeInput, true) } catch {}
+      try { root.removeEventListener('input', onInput, true) } catch {}
+      try { root.removeEventListener('compositionend', onCompositionEnd, true) } catch {}
+      try { root.removeEventListener('wheel', onUserIntent, true) } catch {}
+      try { root.removeEventListener('touchmove', onUserIntent, true) } catch {}
+      try { root.removeEventListener('pointerdown', onUserIntent, true) } catch {}
+      try { root.removeEventListener('keydown', onKeyDown, true) } catch {}
+      try { root.removeEventListener('scroll', onScroll, true) } catch {}
+    }
+  }, [])
+
+  // vertical/columns 变化只做一次轻量测量，不重建 ResizeObserver/MutationObserver。
+  React.useLayoutEffect(() => {
+    measureRef.current?.()
+  }, [vertical, columns, inputHeight])
+
+  React.useLayoutEffect(() => {
+    measureRef.current?.()
+  }, [focusPane ? focusPane.col + ':' + focusPane.row + ':' + focusPane.phase : ''])
+
+  function beginDrag(e, spec) {
+    if (dragCleanupRef.current) return
+    const win = typeof window !== 'undefined' ? window : null
+    if (!win || !spec) return
+    if (typeof spec.getRect !== 'function' && !spec.rect) return
+    if (typeof e.button === 'number' && e.button !== 0) return
+    if (typeof e.preventDefault === 'function') e.preventDefault()
+    if (typeof e.stopPropagation === 'function') e.stopPropagation()
+    const target = e.currentTarget
+    const pointerId = e.pointerId
+    const matchesPointer = (ev) => pointerId === undefined || !!(ev && ev.pointerId === pointerId)
+    dssCapturePointer(target, pointerId)
+    const isValidRect = (r) => !!r && typeof r === 'object' &&
+      [r.left, r.top, r.width, r.height].every(v => typeof v === 'number' && Number.isFinite(v))
+    let lastRect = isValidRect(spec.rect) ? spec.rect : null
+    const currentRect = () => {
+      let next = null
+      try {
+        if (typeof spec.getRect === 'function') next = spec.getRect()
+      } catch {
+        next = null
+      }
+      if (isValidRect(next)) {
+        lastRect = next
+      } else if (!lastRect && isValidRect(spec.rect)) {
+        lastRect = spec.rect
+      }
+      return lastRect
+    }
+    const axis = spec.axis === 'y' ? 'y' : 'x'
+    const readFraction = (ev) => {
+      const liveRect = currentRect()
+      if (!liveRect) return null
+      const pos = axis === 'x' ? ev.clientX : ev.clientY
+      const start = axis === 'x' ? liveRect.left : liveRect.top
+      const size = axis === 'x' ? liveRect.width : liveRect.height
+      return dssFractionFromPx(pos, start, size)
+    }
+    let lastFraction = readFraction(e)
+    if (lastFraction === null) {
+      lastFraction = typeof spec.initialFraction === 'number' ? dssClampFraction(spec.initialFraction) : 0.5
+    }
+    let finished = false
+    let rafId = 0
+    let pendingFraction = null
+    const flushPreview = () => {
+      const fraction = pendingFraction
+      pendingFraction = null
+      if (fraction === null || !mountedRef.current) return
+      setPreview({ kind: spec.kind, index: spec.index, col: spec.col, fraction })
+    }
+    const schedulePreview = (fraction) => {
+      pendingFraction = fraction
+      if (rafId) return
+      if (typeof win.requestAnimationFrame !== 'function') {
+        flushPreview()
+        return
+      }
+      rafId = win.requestAnimationFrame(() => {
+        rafId = 0
+        flushPreview()
+      })
+    }
+    const cancelPreview = () => {
+      if (rafId && typeof win.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(rafId) } catch {}
+      }
+      rafId = 0
+      pendingFraction = null
+    }
+    const cleanup = (commit) => {
+      if (finished) return
+      finished = true
+      cancelPreview()
+      try { win.removeEventListener('pointermove', onMove) } catch {}
+      try { win.removeEventListener('pointerup', onUp) } catch {}
+      try { win.removeEventListener('pointercancel', onCancel) } catch {}
+      dssReleasePointer(target, pointerId)
+      if (dragCleanupRef.current === cancel) dragCleanupRef.current = null
+      if (mountedRef.current) {
+        setDragging(false)
+        setPreview(null)
+      }
+      if (commit && lastFraction !== null) {
+        try { spec.commit(lastFraction) } catch {}
+      }
+    }
+    const cancel = () => cleanup(false)
+    const onMove = (ev) => {
+      if (!matchesPointer(ev)) return
+      const f = readFraction(ev)
+      if (f === null) return
+      lastFraction = f
+      schedulePreview(f)
+    }
+    const onUp = (ev) => {
+      if (!matchesPointer(ev)) return
+      const f = readFraction(ev)
+      if (f !== null) lastFraction = f
+      cleanup(true)
+    }
+    const onCancel = (ev) => {
+      if (!matchesPointer(ev)) return
+      cleanup(false)
+    }
+    dragCleanupRef.current = cancel
+    try { win.addEventListener('pointermove', onMove) } catch {}
+    try { win.addEventListener('pointerup', onUp) } catch {}
+    try { win.addEventListener('pointercancel', onCancel) } catch {}
+    if (mountedRef.current) {
+      setDragging(true)
+      setPreview({ kind: spec.kind, index: spec.index, col: spec.col, fraction: lastFraction })
+    }
+  }
+
+  const spaceRect = () => {
+    const el = spaceRef.current
+    if (!el || typeof el.getBoundingClientRect !== 'function') return null
+    return spaceRef.current.getBoundingClientRect()
+  }
+
+  const onVerticalLineDown = (e, index) => {
+    if (verticalAnim) return
+    const rect = spaceRect()
+    if (!rect || !(rect.width > 0)) return
+    const getRect = spaceRect
+    beginDrag(e, {
+      axis: 'x',
+      kind: 'vertical',
+      index,
+      col: null,
+      rect,
+      getRect: getRect,
+      initialFraction: vertical[index],
+      commit: (fraction) => {
+        const current = liveRef.current && Array.isArray(liveRef.current.vertical)
+          ? liveRef.current.vertical
+          : vertical
+        const latest = getRect()
+        const width = latest && latest.width > 0 ? latest.width : rect.width
+        const result = verticalDropAction(current, index, fraction, width)
+        if (!result || result.action === 'none') return
+        const initialVertical = typeof vertical[index] === 'number' ? vertical[index] : fraction
+        if (result.action === 'remove') {
+          const rebalance = verticalRebalanceTarget(current, index, fraction, width)
+          const survivor = current.length === 2 ? current[index === 0 ? 1 : 0] : null
+          removeVertical(index, fraction < initialVertical ? 'right' : 'left')
+          if (rebalance !== null && typeof survivor === 'number') startVerticalRebalance(survivor, rebalance)
+        } else if (result.action === 'move') moveVertical(index, result.fraction)
+      },
+    })
+  }
+
+  const onVerticalHandleDown = (e) => {
+    if (verticalAnim) return
+    const rect = spaceRect()
+    if (!rect || !(rect.width > 0)) return
+    const getRect = spaceRect
+    beginDrag(e, {
+      axis: 'x',
+      kind: 'new-vertical',
+      index: null,
+      col: null,
+      rect,
+      getRect: getRect,
+      initialFraction: 0.5,
+      commit: (fraction) => {
+        const current = liveRef.current && Array.isArray(liveRef.current.vertical)
+          ? liveRef.current.vertical
+          : vertical
+        if (current.length >= MAX_VERTICAL) return
+        const latest = getRect()
+        const width = latest && latest.width > 0 ? latest.width : rect.width
+        if (!canAddVerticalCompressed(current, fraction, width)) return
+        const from = [...current, 1]
+        const to = [...current.map(v => v * fraction), fraction]
+        if (typeof addVertical === 'function') addVertical(fraction)
+        startVerticalAnimation(from, to, 'none')
+      },
+    })
+  }
+
+  const onHorizontalLineDown = (e, colIndex) => {
+    const colEl = e.currentTarget && e.currentTarget.parentElement ? e.currentTarget.parentElement : null
+    const getRect = () => {
+      if (!colEl || typeof colEl.getBoundingClientRect !== 'function') return null
+      return colEl.getBoundingClientRect()
+    }
+    const rect = getRect()
+    if (!rect || !(rect.height > 0)) return
+    beginDrag(e, {
+      axis: 'y',
+      kind: 'horizontal',
+      index: null,
+      col: colIndex,
+      rect,
+      getRect: getRect,
+      initialFraction: null,
+      commit: (fraction) => {
+        const latest = getRect()
+        const height = latest && latest.height > 0 ? latest.height : rect.height
+        const result = horizontalDropAction(fraction, height)
+        if (!result || result.action === 'none') return
+        const initialSplit = columns[colIndex] && typeof columns[colIndex].split === 'number' ? columns[colIndex].split : fraction
+        if (result.action === 'remove') removeHorizontal(colIndex, fraction < initialSplit ? 1 : 0)
+        else if (result.action === 'move') moveHorizontal(colIndex, result.fraction)
+      },
+    })
+  }
+
+  const onHorizontalHandleDown = (e, colIndex) => {
+    const colEl = e.currentTarget && e.currentTarget.parentElement ? e.currentTarget.parentElement : null
+    const getRect = () => {
+      if (!colEl || typeof colEl.getBoundingClientRect !== 'function') return null
+      return colEl.getBoundingClientRect()
+    }
+    const rect = getRect()
+    if (!rect || !(rect.height > 0)) return
+    beginDrag(e, {
+      axis: 'y',
+      kind: 'new-horizontal',
+      index: null,
+      col: colIndex,
+      rect,
+      getRect: getRect,
+      initialFraction: 0.5,
+      commit: (fraction) => {
+        const col = liveRef.current && liveRef.current.columns
+          ? liveRef.current.columns[colIndex]
+          : null
+        if (col && col.split !== null) return
+        const latest = getRect()
+        const height = latest && latest.height > 0 ? latest.height : rect.height
+        if (canAddHorizontal(fraction, height)) addHorizontal(colIndex, fraction)
+      },
+    })
+  }
+
+  const togglePicker = (col, row) => {
+    setMenuOpen(false)
+    const same = !!(picker && picker.col === col && picker.row === row)
+    if (same) {
+      closePicker()
+      return
+    }
+    const options = availableSessionOptions(byId, sessionIds, archivedSessionIds)
+    const sorted = sortSessionOptions(options, pickerSort, { byId, workspaceItems })
+    const rows = pickerRows(sorted, dssLabel(t, 'clearPane'))
+    const liveColumns = liveRef.current && Array.isArray(liveRef.current.columns)
+      ? liveRef.current.columns
+      : columns
+    const column = liveColumns[col]
+    const sid = column && Array.isArray(column.sessions) ? column.sessions[row] : null
+    let found = sid !== null && sid !== undefined
+      ? rows.findIndex(item => item.kind === 'session' && item.id === sid)
+      : -1
+    if (found < 0) found = rows.findIndex(item => item.kind === 'session')
+    if (found < 0) found = rows.findIndex(item => item.kind === 'clear')
+    closeRename()
+    setWsPicker(null)
+    setPicker({ col, row })
+    setPickerQuery('')
+    setPickerActive(found)
+  }
+
+  const toggleWorkspacePicker = (col, row) => {
+    setMenuOpen(false)
+    const same = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
+    if (same) {
+      closePicker()
+      return
+    }
+    closeRename()
+    setPicker(null)
+    setPickerQuery('')
+    setPickerActive(-1)
+    setWsPicker({ col, row })
+  }
+
+  const openRename = (col, row, sid) => {
+    if (!sid) return
+    setMenuOpen(false)
+    setPicker(null)
+    setWsPicker(null)
+    setPickerQuery('')
+    setPickerActive(-1)
+    const info = byId[sid]
+    const current = info && (info.displayTitle || info.title) ? String(info.displayTitle || info.title) : ''
+    setRenameTarget({ col, row, sid })
+    setRenameValue(current)
+  }
+
+  const submitRename = () => {
+    if (!renameTarget) return
+    const target = renameTarget
+    const value = renameValue.trim()
+    const info = byId[target.sid]
+    const current = info && (info.displayTitle || info.title) ? String(info.displayTitle || info.title) : ''
+    closeRename()
+    if (!value || value === current) return
+    if (typeof renameSession === 'function') {
+      try {
+        Promise.resolve(renameSession(target.sid, value)).catch(() => {})
+      } catch {}
+    }
+  }
+
+  const renderRenamePopover = (col, row) => {
+    const onRenameKeyDown = (event) => {
+      if (!event) return
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key === 'Enter') {
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        submitRename()
+      } else if (event.key === 'Escape') {
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        closeRename()
+      }
+    }
+    return dssEl('div', {
+      key: 'rename-popover',
+      className: 'dss-picker dss-rename',
+      'data-rename': 'true',
+      role: 'dialog',
+      'aria-label': dssLabel(t, 'renameSession'),
+      onKeyDown: onRenameKeyDown,
+    }, [
+      dssEl('div', { key: 'rename-title', className: 'dss-picker-title' }, dssLabel(t, 'renameSession')),
+      dssEl('input', {
+        key: 'rename-input',
+        type: 'text',
+        className: 'dss-rename-input',
+        value: renameValue,
+        placeholder: dssLabel(t, 'renameSession'),
+        'aria-label': dssLabel(t, 'renameSession'),
+        onChange: (event) => {
+          const value = event && event.target ? event.target.value : ''
+          setRenameValue(value)
+        },
+        onFocus: (event) => {
+          try {
+            if (event && event.target && typeof event.target.select === 'function') event.target.select()
+          } catch {}
+        },
+      }),
+      dssEl('div', { key: 'rename-actions', className: 'dss-rename-actions' }, [
+        dssEl('button', {
+          key: 'rename-cancel',
+          type: 'button',
+          className: 'dss-rename-action',
+          onClick: closeRename,
+        }, dssLabel(t, 'renameCancel')),
+        dssEl('button', {
+          key: 'rename-save',
+          type: 'button',
+          className: 'dss-rename-action',
+          'data-primary': 'true',
+          onClick: submitRename,
+        }, dssLabel(t, 'renameSave')),
+      ]),
+    ])
+  }
+
+  const renderEmptyHint = (col, row) => {
+    const template = dssLabel(t, 'emptyPane')
+    const parts = template.split(/(\{v\}|\{plus\})/)
+    const nodes = []
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]
+      if (part === '{v}') {
+        nodes.push(dssEl('button', {
+          key: 'hint-v-' + i,
+          type: 'button',
+          className: 'dss-empty-key',
+          title: dssLabel(t, 'chooseSession'),
+          'aria-label': dssLabel(t, 'chooseSession'),
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            togglePicker(col, row)
+          },
+        }, dssEl('svg', {
+          key: 'v-icon',
+          viewBox: '0 0 24 24',
+          width: 10,
+          height: 10,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', { key: 'chev', d: 'M6 9l6 6 6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
+      } else if (part === '{plus}') {
+        nodes.push(dssEl('button', {
+          key: 'hint-plus-' + i,
+          type: 'button',
+          className: 'dss-empty-key',
+          title: dssLabel(t, 'newSession'),
+          'aria-label': dssLabel(t, 'newSession'),
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            toggleWorkspacePicker(col, row)
+          },
+        }, dssEl('svg', {
+          key: 'plus-icon',
+          viewBox: '0 0 24 24',
+          width: 10,
+          height: 10,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', { key: 'plus', d: 'M12 5v14M5 12h14', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))))
+      } else if (part) {
+        nodes.push(dssEl('span', { key: 'hint-text-' + i }, part))
+      }
+    }
+    return nodes
+  }
+
+  const renderPicker = (col, row, sid) => {
+    const options = availableSessionOptions(byId, sessionIds, archivedSessionIds)
+    const filtered = filterPickerOptions(options, pickerQuery)
+    const sorted = sortSessionOptions(filtered, pickerSort, { byId, workspaceItems })
+    const rows = pickerRows(sorted, dssLabel(t, 'clearPane'))
+    let activeIndex = pickerActive
+    if (rows.length === 0) activeIndex = -1
+    else if (!Number.isInteger(activeIndex) || activeIndex < 0 || activeIndex >= rows.length) {
+      activeIndex = rows.length > 0 ? 0 : -1
+    }
+    const listId = pickerListId(col, row)
+    const otherIds = new Set(otherCellSessionIds(columns, col, row))
+    const onPickerKeyDown = (event) => {
+      if (!event) return
+      if (event.isComposing || event.keyCode === 229) return
+      const key = event.key
+      if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        const action = key === 'ArrowDown'
+          ? 'next'
+          : (key === 'ArrowUp' ? 'prev' : (key === 'Home' ? 'home' : 'end'))
+        const next = nextPickerIndex(activeIndex, action, rows.length)
+        if (next >= 0) setPickerActive(next)
+        return
+      }
+      if (key === 'Tab') {
+        closePicker()
+        return
+      }
+      if (key === 'Enter') {
+        if (event.isComposing) return
+        if (typeof event.preventDefault === 'function') event.preventDefault()
+        const chosen = activeIndex >= 0 && rows[activeIndex] ? rows[activeIndex] : rows[0]
+        if (!chosen) return
+        if (chosen.kind === 'clear') setCellSession(col, row, null)
+        else setCellSession(col, row, chosen.id)
+        closePicker()
+      }
+    }
+    const listChildren = []
+    for (const item of rows) {
+      const isActive = activeIndex === item.index
+      const isCurrent = item.kind === 'session' && sid !== null && sid !== undefined && item.id === sid
+      const isOther = item.kind === 'session' && otherIds.has(item.id)
+      const itemChildren = []
+      if (isCurrent) {
+        itemChildren.push(dssEl('span', { key: 'check', className: 'dss-picker-check', 'aria-hidden': 'true' }, '✓'))
+      }
+      itemChildren.push(dssEl('span', { key: 'label', className: 'dss-picker-label' }, item.label))
+      if (isOther) {
+        itemChildren.push(dssEl('span', { key: 'other', className: 'dss-picker-other' }, dssLabel(t, 'inOtherPane')))
+      }
+      listChildren.push(dssEl('button', {
+        key: item.kind === 'session' ? 'pick-' + item.id : 'pick-clear',
+        type: 'button',
+        role: 'option',
+        id: pickerOptionId(col, row, item.index),
+        className: 'dss-picker-item',
+        'aria-selected': isCurrent ? 'true' : 'false',
+        'data-active': isActive ? 'true' : undefined,
+        'data-current': isCurrent ? 'true' : undefined,
+        'data-in-other': isOther ? 'true' : undefined,
+        'data-clear': item.kind === 'clear' ? 'true' : undefined,
+        title: item.label,
+        onClick: () => {
+          if (item.kind === 'clear') setCellSession(col, row, null)
+          else setCellSession(col, row, item.id)
+          closePicker()
+        },
+      }, itemChildren))
+    }
+    const listbox = dssEl('div', {
+      key: 'pick-list',
+      role: 'listbox',
+      id: listId,
+      className: 'dss-picker-list',
+      'aria-label': dssLabel(t, 'chooseSession'),
+    }, listChildren)
+    const items = [
+      dssEl('div', { key: 'pick-title', className: 'dss-picker-title' }, dssLabel(t, 'chooseSession')),
+      dssEl('input', {
+        key: 'pick-search',
+        type: 'search',
+        role: 'combobox',
+        className: 'dss-picker-search',
+        placeholder: dssLabel(t, 'searchSessions'),
+        'aria-label': dssLabel(t, 'searchSessions'),
+        'aria-expanded': 'true',
+        'aria-controls': listId,
+        'aria-activedescendant': activeIndex >= 0 ? pickerOptionId(col, row, activeIndex) : undefined,
+        'aria-autocomplete': 'list',
+        value: pickerQuery,
+        onChange: (event) => {
+          const value = event && event.target ? event.target.value : ''
+          setPickerQuery(value)
+          const nextFiltered = filterPickerOptions(options, value)
+          const nextSorted = sortSessionOptions(nextFiltered, pickerSort, { byId, workspaceItems })
+          setPickerActive(nextSorted.length > 0 ? 0 : -1)
+        },
+      }),
+      dssEl('label', { key: 'pick-sort', className: 'dss-picker-sort-row' }, [
+        dssEl('span', { key: 'sort-label', className: 'dss-picker-sort-label' }, dssLabel(t, 'sortBy')),
+        dssEl('select', {
+          key: 'sort-select',
+          className: 'dss-picker-sort',
+          value: pickerSort,
+          'aria-label': dssLabel(t, 'sortBy'),
+          onChange: (event) => {
+            const value = event && event.target ? event.target.value : 'time'
+            changePickerSort(value)
+          },
+        }, [
+          dssEl('option', { key: 'sort-time', value: 'time' }, dssLabel(t, 'sortTime')),
+          dssEl('option', { key: 'sort-name', value: 'name' }, dssLabel(t, 'sortName')),
+          dssEl('option', { key: 'sort-workspace', value: 'workspace' }, dssLabel(t, 'sortWorkspace')),
+        ]),
+      ]),
+    ]
+    if (filtered.length === 0) {
+      items.push(dssEl('div', { key: 'pick-empty', className: 'dss-picker-empty' }, dssLabel(t, 'noSessions')))
+    }
+    items.push(listbox)
+    return dssEl('div', {
+      className: 'dss-picker',
+      'data-picker': 'true',
+      'aria-label': dssLabel(t, 'chooseSession'),
+      onKeyDown: onPickerKeyDown,
+    }, items)
+  }
+
+  const renderWorkspacePicker = (col, row) => {
+    const workspaceOptions = availableWorkspaceOptions(workspaceItems)
+    const listChildren = workspaceOptions.map((item, index) => {
+      const label = dssLabel(t, 'newSession') + ': ' + item.label
+      return dssEl('button', {
+        key: 'ws-pick-' + item.id,
+        type: 'button',
+        role: 'option',
+        className: 'dss-picker-item dss-picker-workspace',
+        title: label,
+        'aria-label': label,
+        onClick: () => {
+          if (typeof createSessionInWorkspace === 'function') createSessionInWorkspace(col, row, item.id)
+          closePicker()
+        },
+      }, [
+        dssEl('span', { key: 'label', className: 'dss-picker-label' }, item.label),
+        dssEl('span', { key: 'plus', className: 'dss-picker-plus', 'aria-hidden': 'true' }, '+'),
+      ])
+    })
+    const listbox = dssEl('div', {
+      key: 'ws-list',
+      role: 'listbox',
+      className: 'dss-picker-list',
+      'aria-label': dssLabel(t, 'newSession'),
+    }, listChildren)
+    const children = [
+      dssEl('div', { key: 'ws-title', className: 'dss-picker-title' }, dssLabel(t, 'newSession')),
+    ]
+    if (workspaceOptions.length === 0) {
+      children.push(dssEl('div', { key: 'ws-empty', className: 'dss-picker-empty' }, dssLabel(t, 'noWorkspaces')))
+    }
+    children.push(listbox)
+    return dssEl('div', {
+      className: 'dss-picker dss-ws-picker',
+      'data-workspace-picker': 'true',
+      'aria-label': dssLabel(t, 'newSession'),
+    }, children)
+  }
+
+  const renderPane = (col, row, sid, heightPct) => {
+    const isActive = activeCol === col && activeRow === row
+    const info = sid ? byId[sid] : null
+    const status = sid ? dssStatusOf(statusMap, sid) : undefined
+    const pending = !!(status && status.pendingInteraction)
+    const running = status && typeof status.running === 'boolean'
+      ? status.running
+      : !!(info && info.running)
+    const done = !!(status && status.completionUnread)
+    const statusKind = pending ? 'pending' : (running ? 'running' : (done ? 'done' : null))
+    const statusGlyph = statusKind === 'pending'
+      ? '!'
+      : (statusKind === 'running' ? '●' : (statusKind === 'done' ? '✓' : null))
+    const statusLabel = statusKind ? dssLabel(t, statusKind) : null
+    const emptyPaneText = dssLabel(t, 'emptyPane').replace(/\{v\}/g, 'V').replace(/\{plus\}/g, '+')
+    const title = sid ? ((info && (info.displayTitle || info.title)) || sid) : emptyPaneText
+    const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
+    const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
+    const pickerOpen = !!(picker && picker.col === col && picker.row === row)
+    const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
+    const headerChildren = [
+      dssEl('button', {
+        key: 'focus-btn',
+        type: 'button',
+        className: 'dss-picker-btn dss-focus-btn',
+        'aria-label': focusLabel,
+        title: focusLabel,
+        onClick: (event) => {
+          if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+          if (focused && focusPane && focusPane.phase !== 'closing') exitFocus()
+          else enterFocus(col, row)
+        },
+      }, dssEl('svg', {
+        key: 'focus-icon',
+        className: 'dss-picker-icon',
+        viewBox: '0 0 24 24',
+        width: 13,
+        height: 13,
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, [
+        dssEl('path', {
+          key: 'focus-corners',
+          d: focused ? 'M9 4v5H4M15 20v-5h5M15 4v5h5M9 20v-5H4' : 'M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2.2,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      ])),
+      dssEl('button', {
+        key: 'picker-btn',
+        type: 'button',
+        className: 'dss-picker-btn',
+        'aria-haspopup': 'listbox',
+        'aria-expanded': pickerOpen ? 'true' : 'false',
+        'aria-label': dssLabel(t, 'chooseSession'),
+        title: dssLabel(t, 'chooseSession'),
+        onClick: (event) => {
+          pickerTriggerRef.current = event.currentTarget
+          togglePicker(col, row)
+        },
+      }, dssEl('svg', {
+        key: 'picker-icon',
+        className: 'dss-picker-icon',
+        viewBox: '0 0 24 24',
+        width: 13,
+        height: 13,
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, [
+        dssEl('path', { key: 'chev', d: 'M6 9l6 6 6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      ])),
+      dssEl('button', {
+        key: 'picker-add-btn',
+        type: 'button',
+        className: 'dss-picker-btn dss-picker-add-btn',
+        'aria-haspopup': 'listbox',
+        'aria-expanded': wsPickerOpen ? 'true' : 'false',
+        'aria-label': dssLabel(t, 'newSession'),
+        title: dssLabel(t, 'newSession'),
+        onClick: () => toggleWorkspacePicker(col, row),
+      }, dssEl('svg', {
+        key: 'add-icon',
+        className: 'dss-picker-icon',
+        viewBox: '0 0 24 24',
+        width: 13,
+        height: 13,
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, [
+        dssEl('path', { key: 'plus', d: 'M12 5v14M5 12h14', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      ])),
+      ...(sid !== null && sid !== undefined && sid !== ''
+        ? [dssEl('button', {
+          key: 'rename-btn',
+          type: 'button',
+          className: 'dss-picker-btn dss-rename-btn',
+          'aria-haspopup': 'dialog',
+          'aria-expanded': renameTarget && renameTarget.col === col && renameTarget.row === row ? 'true' : 'false',
+          'aria-label': dssLabel(t, 'renameSession'),
+          title: dssLabel(t, 'renameSession'),
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            openRename(col, row, sid)
+          },
+        }, dssEl('svg', {
+          key: 'rename-icon',
+          className: 'dss-picker-icon',
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', {
+          key: 'pencil',
+          d: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+          fill: 'currentColor',
+        })))]
+        : []),
+      ...(statusKind ? [dssEl('span', {
+        key: 'status',
+        className: 'dss-status',
+        'data-status': statusKind,
+        role: 'status',
+        'aria-label': statusLabel,
+        title: statusLabel,
+      },
+      dssEl('span', { key: 'icon', className: 'dss-status-icon', 'aria-hidden': 'true' }, statusGlyph),
+      dssEl('span', { key: 'label', className: 'dss-status-label' }, statusLabel))] : []),
+      dssEl('div', {
+        key: 'title',
+        className: 'dss-title',
+        title,
+      }, dssEl('span', { key: 'title', className: 'dss-title-text' }, title)),
+    ]
+    const header = dssEl('div', { key: 'header', className: 'dss-pane-header', 'data-status': statusKind || undefined }, headerChildren)
+    const pickerNode = pickerOpen ? renderPicker(col, row, sid) : null
+    const wsPickerNode = wsPickerOpen ? renderWorkspacePicker(col, row) : null
+    const renameOpen = !!(renameTarget && renameTarget.col === col && renameTarget.row === row && renameTarget.sid === sid)
+    const renameNode = renameOpen ? renderRenamePopover(col, row) : null
+    const haloNode = isActive && !singlePane
+      ? dssEl('div', { key: 'halo', className: 'dss-active-halo', 'aria-hidden': 'true' })
+      : null
+    const bodyChildren = []
+    if (sid) {
+      const ref = refs.get(sid)
+      if (ref) {
+        bodyChildren.push(dssEl(MemoPaneConversation, {
+          key: 'conv',
+          sessionRef: ref,
+          SessionProvider,
+          renderSlot,
+        }))
+      } else {
+        bodyChildren.push(dssEl('div', { key: 'waiting', className: 'dss-empty' }, dssEl('span', { key: 'hint', className: 'dss-empty-hint' }, renderEmptyHint(col, row))))
+      }
+    } else {
+      bodyChildren.push(dssEl('div', { key: 'empty', className: 'dss-empty' }, dssEl('span', { key: 'hint', className: 'dss-empty-hint' }, renderEmptyHint(col, row))))
+    }
+    const body = dssEl('div', { key: 'body', className: 'dss-pane-body' }, bodyChildren)
+    const focusStyle = focused
+      ? {
+          height: focusPane.rect.height + 'px',
+          flex: 'none',
+          left: focusPane.rect.left + 'px',
+          top: focusPane.rect.top + 'px',
+          width: focusPane.rect.width + 'px',
+          boxSizing: 'border-box',
+          transition: focusPane.phase === 'from' || focusPane.phase === 'steady'
+            ? 'none'
+            : 'left 280ms cubic-bezier(0.2, 0.8, 0.2, 1), top 280ms cubic-bezier(0.2, 0.8, 0.2, 1), width 280ms cubic-bezier(0.2, 0.8, 0.2, 1), height 280ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+          zIndex: 2000,
+        }
+      : { height: heightPct + '%', flex: 'none', boxSizing: 'border-box' }
+    return dssEl('div', {
+      key: sid ? 'pane-' + sid : 'pane-empty-' + col + '-' + row,
+      className: 'dss-pane',
+      'data-active': isActive ? 'true' : undefined,
+      'data-focused': focused ? 'true' : undefined,
+      'data-col': col,
+      'data-row': row,
+      style: focusStyle,
+      onPointerDownCapture: (event) => {
+        activateCell(col, row)
+        if (!focused || !focusPane || focusPane.phase === 'closing') return
+        try {
+          const target = event && event.target
+          const el = target && typeof target.closest === 'function' ? target : (target && target.parentElement)
+          if (!el || typeof el.closest !== 'function') return
+          if (!el.closest('[data-composer-seat]')) return
+          if (el.closest('[data-composer-card]')) return
+          if (el.closest('button, a, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"], [data-composer-dock], [data-slot="conversation.input.dock"], [data-slot="conversation.composer.dock"]')) return
+          exitFocus()
+        } catch {}
+      },
+      onDoubleClick: (event) => {
+        if (!event || isFocusDblClickIgnored(event.target)) return
+        if (focused) {
+          if (focusPane && focusPane.phase !== 'closing') exitFocus()
+          return
+        }
+        let target = event.target
+        if (target && typeof target.closest !== 'function') target = target.parentElement
+        if (isActive && target && typeof target.closest === 'function' && target.closest('.dss-pane-header')) {
+          enterFocus(col, row)
+        }
+      },
+    }, header, pickerNode, wsPickerNode, renameNode, haloNode, body)
+  }
+
+  const verticalLayout = verticalAnim && Array.isArray(verticalAnim.value) && verticalAnim.value.length === vertical.length ? verticalAnim.value : vertical
+  const widths = columnWidths(verticalLayout)
+  const columnNodes = []
+  for (let col = 0; col < columns.length; col++) {
+    const column = columns[col] || { split: null, sessions: [null] }
+    const sessionsArr = Array.isArray(column.sessions) && column.sessions.length > 0
+      ? column.sessions
+      : [null]
+    const split = typeof column.split === 'number' ? column.split : null
+    let firstSid = null
+    for (const candidate of sessionsArr) {
+      if (candidate !== null && candidate !== undefined && candidate !== '') {
+        firstSid = candidate
+        break
+      }
+    }
+    const heights = cellHeights(split)
+    const paneNodes = []
+    for (let row = 0; row < sessionsArr.length; row++) {
+      const height = typeof heights[row] === 'number' ? heights[row] : 1
+      paneNodes.push(renderPane(col, row, sessionsArr[row] ?? null, height * 100))
+      if (focusPane && focusPane.col === col && focusPane.row === row) {
+        paneNodes.push(dssEl('div', {
+          key: 'focus-placeholder-' + col + '-' + row,
+          className: 'dss-pane-placeholder',
+          'data-col': col,
+          'data-row': row,
+          'aria-hidden': 'true',
+          style: { height: height * 100 + '%', flex: 'none' },
+        }))
+      }
+    }
+    const extra = []
+    if (split !== null) {
+      const dragged = !!(preview && preview.kind === 'horizontal' && preview.col === col)
+      const fraction = dragged ? preview.fraction : split
+      extra.push(dssEl('div', {
+        key: 'hline-' + col,
+        className: 'dss-hline',
+        role: 'separator',
+        'aria-orientation': 'horizontal',
+        'aria-label': dssLabel(t, 'splitHandle'),
+        'data-dragging': dragged ? 'true' : undefined,
+        style: { top: (fraction * 100) + '%' },
+        onPointerDown: (e) => onHorizontalLineDown(e, col),
+      }))
+    } else {
+      if (preview && preview.kind === 'new-horizontal' && preview.col === col) {
+        extra.push(dssEl('div', {
+          key: 'hline-preview-' + col,
+          className: 'dss-hline',
+          'data-preview': 'true',
+          style: { top: (preview.fraction * 100) + '%' },
+        }))
+      }
+      extra.push(dssEl('div', {
+        key: 'hhandle-' + col,
+        className: 'dss-hhandle',
+        'aria-label': dssLabel(t, 'rowHandle'),
+        title: dssLabel(t, 'rowHandle'),
+        onPointerDown: (e) => onHorizontalHandleDown(e, col),
+      }))
+    }
+    columnNodes.push(dssEl('div', {
+      key: firstSid ? 'col-' + firstSid : 'col-empty-' + col,
+      className: 'dss-column',
+      'data-col': col,
+      style: { width: ((widths[col] || 0) * 100) + '%' },
+    }, paneNodes.concat(extra)))
+  }
+
+  const verticalNodes = []
+  for (let i = 0; i < vertical.length; i++) {
+    const dragged = !!(preview && preview.kind === 'vertical' && preview.index === i)
+    const fraction = dragged ? preview.fraction : verticalLayout[i]
+    verticalNodes.push(dssEl('div', {
+      key: 'vline-' + i,
+      className: 'dss-vline',
+      role: 'separator',
+      'aria-orientation': 'vertical',
+      'aria-label': dssLabel(t, 'splitHandle'),
+      'data-dragging': dragged ? 'true' : undefined,
+      style: { left: (fraction * 100) + '%' },
+      onPointerDown: (e) => onVerticalLineDown(e, i),
+    }))
+  }
+  if (preview && preview.kind === 'new-vertical') {
+    verticalNodes.push(dssEl('div', {
+      key: 'vline-preview',
+      className: 'dss-vline',
+      'data-preview': 'true',
+      style: { left: (preview.fraction * 100) + '%' },
+    }))
+  }
+  if (vertical.length < MAX_VERTICAL) {
+    verticalNodes.push(dssEl('div', {
+      key: 'vhandle',
+      className: 'dss-vhandle',
+      'aria-label': dssLabel(t, 'columnHandle'),
+      title: dssLabel(t, 'columnHandle'),
+      onPointerDown: onVerticalHandleDown,
+    }))
+  }
+
+  const toolbarChildren = [
+    dssEl('button', {
+      key: 'split-btn',
+      type: 'button',
+      className: 'dss-split-button',
+      'aria-haspopup': 'menu',
+      'aria-expanded': menuOpen ? 'true' : 'false',
+      'aria-label': dssLabel(t, 'split'),
+      title: dssLabel(t, 'split'),
+      onClick: () => {
+        closePicker()
+        setMenuOpen(open => !open)
+      },
+    }, dssLabel(t, 'split')),
+  ]
+  if (menuOpen) {
+    toolbarChildren.push(dssEl('div', {
+      key: 'split-menu',
+      className: 'dss-menu',
+      role: 'menu',
+      'aria-label': dssLabel(t, 'splitMenu'),
+    }, [
+      dssEl('button', {
+        key: 'close-split',
+        type: 'button',
+        role: 'menuitem',
+        className: 'dss-menu-item',
+        onClick: () => {
+          setMenuOpen(false)
+          closePicker()
+          disable()
+        },
+      }, dssLabel(t, 'closeSplit')),
+      dssEl('button', {
+        key: 'reset-layout',
+        type: 'button',
+        role: 'menuitem',
+        className: 'dss-menu-item',
+        onClick: () => {
+          setMenuOpen(false)
+          closePicker()
+          resetLayout()
+        },
+      }, dssLabel(t, 'resetLayout')),
+      dssEl('div', { key: 'menu-sep', className: 'dss-menu-sep' }),
+      dssEl('label', {
+        key: 'style-row',
+        className: 'dss-menu-row',
+      },
+      dssEl('span', { key: 'style-label', className: 'dss-menu-label' }, dssLabel(t, 'headerStyle')),
+      dssEl('select', {
+        key: 'style-select',
+        className: 'dss-style-select',
+        value: headerStyle,
+        'aria-label': dssLabel(t, 'headerStyle'),
+        onChange: (event) => {
+          const value = event && event.target ? event.target.value : ''
+          if (typeof setHeaderStyle === 'function') setHeaderStyle(value)
+        },
+      }, HEADER_STYLES.map(style => dssEl('option', {
+        key: style,
+        value: style,
+      }, dssLabel(t, DSS_HEADER_STYLE_KEYS[style] || style))))),
+      dssEl('div', {
+        key: 'focus-alert-row',
+        className: 'dss-menu-row dss-focus-alert-row',
+      },
+      dssEl('span', { key: 'focus-alert-label', className: 'dss-menu-label' }, dssLabel(t, 'focusAlert'))),
+      dssEl('label', {
+        key: 'halo-row',
+        className: 'dss-menu-row dss-halo-row',
+      },
+      dssEl('span', { key: 'halo-static-label', className: 'dss-menu-label' }, dssLabel(t, 'haloStatic')),
+      dssEl('input', {
+        key: 'halo-slider',
+        type: 'range',
+        className: 'dss-height-slider dss-halo-slider',
+        min: HALO_LEVEL_MIN,
+        max: HALO_LEVEL_MAX,
+        step: HALO_LEVEL_STEP,
+        value: haloLevel,
+        disabled: strongFocus,
+        'aria-label': dssLabel(t, 'haloStatic'),
+        onChange: (event) => {
+          const value = event && event.target ? Number(event.target.value) : NaN
+          if (Number.isFinite(value) && typeof setHaloLevel === 'function') setHaloLevel(value)
+        },
+      }),
+      dssEl('input', {
+        key: 'dynamic-toggle',
+        type: 'checkbox',
+        className: 'dss-focus-toggle',
+        checked: strongFocus,
+        'aria-label': dssLabel(t, 'haloDynamic'),
+        onChange: (event) => {
+          const checked = !!(event && event.target && event.target.checked)
+          if (typeof setStrongFocus === 'function') setStrongFocus(checked)
+        },
+      }),
+      dssEl('span', { key: 'dynamic-label', className: 'dss-menu-label' }, dssLabel(t, 'haloDynamic'))),
+      dssEl('label', {
+        key: 'height-row',
+        className: 'dss-menu-row',
+      },
+      dssEl('span', { key: 'height-label', className: 'dss-menu-label' }, dssLabel(t, 'inputHeight')),
+      dssEl('input', {
+        key: 'height-slider',
+        type: 'range',
+        className: 'dss-height-slider',
+        min: INPUT_HEIGHT_MIN,
+        max: INPUT_HEIGHT_MAX,
+        step: INPUT_HEIGHT_STEP,
+        value: inputHeight,
+        'aria-label': dssLabel(t, 'inputHeight'),
+        onChange: (event) => {
+          const value = event && event.target ? Number(event.target.value) : NaN
+          if (Number.isFinite(value) && typeof setInputHeight === 'function') setInputHeight(value)
+        },
+      }),
+      dssEl('span', { key: 'height-value', className: 'dss-menu-value' }, inputHeight + 'px')),
+    ]))
+  }
+  const toolbar = dssEl('div', { className: 'dss-toolbar' }, toolbarChildren)
+  const space = dssEl('div', { ref: spaceRef, className: 'dss-space' }, columnNodes.concat(verticalNodes))
+  const backdrop = focusPane && focusPane.phase !== 'closing'
+    ? dssEl('div', {
+        key: 'focus-backdrop',
+        className: 'dss-focus-backdrop',
+        'data-focus-backdrop': 'true',
+        'aria-hidden': 'true',
+        onClick: requestExitFocus,
+      })
+    : null
+
+  return dssEl('div', {
+    ref: rootRef,
+    className: 'dss-root',
+    'data-focus-pane': focusPane ? 'true' : undefined,
+    'data-focus-float': focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') ? 'true' : undefined,
+    'data-dragging': dragging ? 'true' : undefined,
+    'data-header-style': headerStyle,
+    'data-single-pane': singlePane ? 'true' : undefined,
+    'data-focus-alert': strongFocus ? 'true' : 'false',
+    'aria-label': dssLabel(t, 'title'),
+    style: {
+      userSelect: dragging ? 'none' : undefined,
+      '--dss-composer-h': inputHeight + 'px',
+      '--dss-halo-level': (haloLevel / 100) + '',
+    },
+  }, backdrop, toolbar, space)
+}
+
+export function SessionSplitRootSafe(props) {
+  return dssEl(ErrorBoundary, props, dssEl(SessionSplitRoot, props))
+}
