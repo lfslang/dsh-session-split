@@ -1,6 +1,0 @@
-node_modules/
-.tmp/
-*.log
-.workflow/
-__pycache__/
-HANDOFF.md
