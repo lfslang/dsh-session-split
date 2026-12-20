@@ -2,7 +2,9 @@
 // 规则来源：.workflow/task-1b-brief.md（Task 1b）；辅助理解：docs/specs/2026-12-16-session-split-design.md §4.3。
 
 export function clamp(v, min, max) {
-  if (!Number.isFinite(v)) return v
+  if (Number.isNaN(v)) return min
+  if (v === Infinity) return max
+  if (v === -Infinity) return min
   return Math.min(Math.max(v, min), max)
 }
 
@@ -81,7 +83,7 @@ export function canAddHorizontal(fraction, heightPx, { minPanePx = 80, edgePx = 
 // 拖动已有竖线的释放判定：
 // index 越界或 fraction 无效 → none；
 // 距 0/1 或相邻竖线（index-1 / index+1）像素距离 ≤ edgePx → remove；
-// 否则按 verticalMinMax 夹紧；min >= max → none；否则 move。
+// 否则按 verticalMinMax 夹紧；min > max → none；min === max 时允许 move 到唯一合法值。
 export function verticalDropAction(vertical, index, fraction, widthPx, { minPanePx = 120, edgePx = 24 } = {}) {
   if (!Number.isInteger(index) || index < 0 || index >= vertical.length) return { action: 'none' }
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return { action: 'none' }
@@ -97,7 +99,7 @@ export function verticalDropAction(vertical, index, fraction, widthPx, { minPane
 
 // 拖动已有横线的释放判定：
 // fraction 无效 → none；距 0/1 像素距离 ≤ edgePx → remove；
-// 否则按 horizontalMinMax 夹紧；min >= max → none；否则 move。
+// 否则按 horizontalMinMax 夹紧；min > max → none；min === max 时允许 move 到唯一合法值。
 export function horizontalDropAction(fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return { action: 'none' }
   if (!Number.isFinite(heightPx) || heightPx <= 0) return { action: 'none' }
@@ -132,11 +134,13 @@ export function shouldDockTop(rootRect, paneRect) {
 }
 
 // 输入区动态余量：内容自然高度超过基准高度时向上扩展的像素数（向上取整；非法值 0）。
-export function composerExtraHeight(contentHeight, baseline) {
+// tail 是 seat 的底部留白；内容高度需要超过 (baseline - tail) 才向上扩展，避免内容顶部侵入上方区域。
+export function composerExtraHeight(contentHeight, baseline, tail = 0) {
   const content = typeof contentHeight === 'number' ? contentHeight : Number(contentHeight)
   const base = typeof baseline === 'number' ? baseline : Number(baseline)
+  const pad = typeof tail === 'number' && Number.isFinite(tail) ? Math.max(0, tail) : 0
   if (!Number.isFinite(content) || !Number.isFinite(base)) return 0
-  return Math.max(0, Math.ceil(content - base))
+  return Math.max(0, Math.ceil(content - Math.max(0, base - pad)))
 }
 
 // 输入区底部留白：首个内容高度相对基准高度的差值，用于把 composer 底部固定在既有基线，
@@ -150,7 +154,20 @@ export function composerTailHeight(clampedHeight, contentHeight) {
 }
 
 
-// 聚焦模式目标矩形：以浏览器可视区域为基准，四边各留 margin（默认 30px）。
+// 把视口坐标矩形换算到 fixed 包含块坐标系；宽高不变（平移场景）。
+export function relativeToFixedBlock(rect, blockRect) {
+  const r = rect && typeof rect === 'object' ? rect : {}
+  const b = blockRect && typeof blockRect === 'object' ? blockRect : {}
+  const left = typeof r.left === 'number' && Number.isFinite(r.left) ? r.left : 0
+  const top = typeof r.top === 'number' && Number.isFinite(r.top) ? r.top : 0
+  const width = typeof r.width === 'number' && Number.isFinite(r.width) ? r.width : 0
+  const height = typeof r.height === 'number' && Number.isFinite(r.height) ? r.height : 0
+  const bl = typeof b.left === 'number' && Number.isFinite(b.left) ? b.left : 0
+  const bt = typeof b.top === 'number' && Number.isFinite(b.top) ? b.top : 0
+  return { left: left - bl, top: top - bt, width, height }
+}
+
+// 聚焦模式目标矩形：以浏览器可视区域为基准，四边留 margin（默认 30px）。
 // 宽高不为负；非法宽高按 0 处理，非法 margin 回退 30。
 export function focusPaneRect(viewportWidth, viewportHeight, margin = 30) {
   const m = typeof margin === 'number' && Number.isFinite(margin) && margin >= 0 ? margin : 30

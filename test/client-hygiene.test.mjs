@@ -149,9 +149,10 @@ test('样式 effect 复用已有 #dsh-session-split-style，不重复创建/appe
     assert.equal(styleNode.textContent.includes('.dss-root'), true, '复用节点样式内容须保持')
 
     for (const cleanup of first.calls.cleanups) cleanup()
-    assert.ok((styleNode.removed || 0) >= 1, 'cleanup 须移除样式节点')
+    assert.equal(styleNode.removed || 0, 0, '仍有第二个实例复用时不得移除样式节点')
 
     for (const cleanup of second.calls.cleanups) cleanup()
+    assert.ok((styleNode.removed || 0) >= 1, '最后一个实例 cleanup 须移除样式节点')
   } finally {
     delete globalThis.document
   }

@@ -417,7 +417,7 @@ test('zh/en 字典 key 集合一致且覆盖 Task 4 必需 key', () => {
     'running',
     'done',
     'clearPane',
-    'openMenu',
+    'dismissNotice',
     'splitHandle',
     'columnHandle',
     'rowHandle',
@@ -437,8 +437,8 @@ test('zh/en 字典 key 集合一致且覆盖 Task 4 必需 key', () => {
   assert.equal(LOCALES.en.done, 'Done')
   assert.equal(LOCALES.zh.searchSessions, '搜索会话')
   assert.equal(LOCALES.en.searchSessions, 'Search sessions')
-  assert.equal(LOCALES.zh.openMenu, '选择会话')
-  assert.equal(LOCALES.en.openMenu, 'Choose session')
+  assert.equal(LOCALES.zh.dismissNotice, '关闭提示')
+  assert.equal(LOCALES.en.dismissNotice, 'Dismiss notice')
   assert.equal(LOCALES.zh.inputHeight, '输入框高度')
   assert.equal(LOCALES.en.inputHeight, 'Input height')
   assert.equal(LOCALES.zh.headerStyle, '标题样式')
@@ -598,7 +598,7 @@ test('UI 修复项静态断言：拖动防护、pane key、effect 依赖、close
   assert.doesNotMatch(out, /'pane-'\s*\+\s*col/, 'pane key 不得再以列索引拼接')
 
   // 3) 测量 effect 依赖收敛：仅 active 变化重建 observer；vertical/columns 走轻量 measure
-  assert.ok(out.includes('[activeCol, activeRow]'), 'measure effect 依赖须收敛为 [activeCol, activeRow]')
+  assert.ok(out.includes('[activeCol, activeRow, activeSid]'), 'measure effect 依赖须含 activeCol/activeRow/activeSid')
   assert.ok(out.includes('[vertical, columns, inputHeight]'), '轻量 measure effect 依赖须含 vertical/columns/inputHeight')
   assert.doesNotMatch(out, /\[activeCol,\s*activeRow,\s*vertical,\s*columns\]/, 'measure effect 依赖不得再含 vertical/columns')
   assert.doesNotMatch(out, /\[activeCol,\s*activeRow,\s*vertical,\s*columns,\s*state\]/, 'measure effect 依赖不得再含 state')
@@ -606,7 +606,8 @@ test('UI 修复项静态断言：拖动防护、pane key、effect 依赖、close
   // 4) closePicker 提取（picker 关闭时重置状态，并在之前有 picker 时归还焦点）
   assert.match(out, /closePicker\s*=\s*\(\)\s*=>\s*\{/, '须提取 closePicker 助手函数')
   assert.match(out, /closePicker[\s\S]{0,500}setPicker\(null\)[\s\S]{0,300}setPickerQuery\(''\)[\s\S]{0,300}setPickerActive\(-1\)/, 'closePicker 须重置 picker/query/active')
-  assert.match(out, /if \(picker\)[\s\S]{0,400}pickerTriggerRef\.current[\s\S]{0,300}isConnected[\s\S]{0,200}\.focus\(\)/, 'closePicker 须在之前 picker 非空时把焦点还给触发按钮')
+  assert.ok(out.includes('const hadPopup = !!(picker || wsPicker || renameTarget)'), 'closePicker 须记录是否有弹层打开')
+  assert.ok(out.includes('if (hadPopup) restorePickerFocus()'), 'closePicker 须在之前有弹层时把焦点还给触发按钮')
 
   // 4-补) ResizeObserver 走 rAF 合并
   assert.ok(out.includes('scheduleMeasure'), '须有 scheduleMeasure rAF 合并入口')
@@ -668,9 +669,9 @@ test('UI2 修复项静态断言：选择器无障碍/键盘、fixed 包含块、
 test('UI3 修复项静态断言：列 key、IME、picker 裁剪与焦点、字段 selector、rAF、动态 rect', () => {
   const out = read('lib/client.js')
 
-  // 1) 列容器 key 稳定：首个非空 session id，空列 col-empty-<col>
-  assert.match(out, /key:\s*firstSid\s*\?\s*'col-'\s*\+\s*firstSid\s*:\s*'col-empty-'\s*\+\s*col/, '列容器 key 须基于首个非空 session id')
-  assert.doesNotMatch(out, /key:\s*'column-'\s*\+\s*col/, '列容器不得再用 column-<col> 作为 key')
+  // 1) 列容器 key 稳定：按列索引，不随首会话切换 remount
+  assert.match(out, /key:\s*'col-'\s*\+\s*col/, '列容器 key 须稳定为 col-<col>')
+  assert.doesNotMatch(out, /key:\s*firstSid/, '列容器 key 不得依赖首个会话 id')
 
   // 2) picker 与 window Escape 均拦截 IME 组合输入
   const imeGuards = out.match(/event\.isComposing \|\| event\.keyCode === 229/g) || []
@@ -697,7 +698,8 @@ test('UI3 修复项静态断言：列 key、IME、picker 裁剪与焦点、字�
   // 6) picker 关闭焦点回归
   assert.ok(out.includes('pickerTriggerRef'), '须记录触发按钮 pickerTriggerRef')
   assert.match(out, /pickerTriggerRef\.current\s*=\s*event\.currentTarget/, '▾ 按钮 onClick 须记录 event.currentTarget')
-  assert.match(out, /closePicker[\s\S]{0,600}if \(picker\)[\s\S]{0,400}trigger\.focus\(\)/, 'closePicker 须用 picker 闭包判断并还焦点')
+  assert.ok(out.includes('restorePickerFocus'), 'closePicker 须通过 restorePickerFocus 归还焦点')
+  assert.match(out, /restorePickerFocus[\s\S]{0,300}isConnected[\s\S]{0,200}\.focus\(\)/, '还焦点前须检查 isConnected')
   assert.ok(out.includes('isConnected'), '还焦点前须检查 isConnected')
 
   // 7) 整快照订阅拆分
@@ -747,9 +749,9 @@ test('UI3 修复项静态断言：列 key、IME、picker 裁剪与焦点、字�
   assert.ok(out.includes("renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero })"), 'SessionSplitPane 须保留 renderFactorySlot 与 phase/hero 常量')
 
   // 12) fixedCBRef 只检测一次
-  assert.ok(out.includes('fixedCBRef'), '须有 fixedCBRef 缓存')
-  assert.ok(out.includes('fixedCBRef.current === undefined'), '首次运行哨兵 undefined 检测一次')
-  assert.doesNotMatch(out, /let fixedCB = null/, '不得每次 effect 重建都重新声明扫描状态')
+  assert.ok(out.includes('fixedCBRef'), '须有 fixedCBRef')
+  assert.ok(out.includes('refreshFixedCB'), '须每次需要时刷新 fixed 包含块祖先')
+  assert.doesNotMatch(out, /fixedCBRef\.current === undefined/, '不得终身缓存 fixedCBRef')
 
   // 13) aria-selected 语义
   assert.ok(out.includes("'aria-selected': isCurrent ? 'true' : 'false'"), 'aria-selected 须表示当前会话')

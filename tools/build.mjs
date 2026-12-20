@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { transformSource, exportedNames } from './transform.mjs'
+import { transformSource, exportedBindings, relativeImportTargets } from './transform.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ORDER = [
@@ -17,10 +17,23 @@ const ORDER = [
 
 const sources = new Map(ORDER.map((f) => [f, readFileSync(path.join(ROOT, f), 'utf8')]))
 
-// namespace import（import * as ns from './x'）内联时需要目标文件的导出名。
+// 校验所有相对 import 目标都在 ORDER 中且先于引用方，防止新增模块被静默内联失败。
+const orderIndex = new Map(ORDER.map((f, index) => [f, index]))
+for (const f of ORDER) {
+  for (const target of relativeImportTargets(sources.get(f), f)) {
+    if (!orderIndex.has(target)) {
+      throw new Error(`build: ${f} 的相对 import 目标 ${target} 不在 ORDER 中`)
+    }
+    if (orderIndex.get(target) >= orderIndex.get(f)) {
+      throw new Error(`build: ${f} 的相对 import 目标 ${target} 必须排在引用方之前`)
+    }
+  }
+}
+
+// namespace import（import * as ns from './x'）内联时需要目标文件的导出绑定。
 const resolveExports = (targetFile) => {
   const targetSrc = sources.get(targetFile)
-  return targetSrc === undefined ? undefined : exportedNames(targetSrc)
+  return targetSrc === undefined ? undefined : exportedBindings(targetSrc)
 }
 
 const body = ORDER

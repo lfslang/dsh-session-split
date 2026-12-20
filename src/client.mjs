@@ -8,6 +8,8 @@ import { UI_CSS, SessionSplitRootSafe, SessionSplitPane, SplitToggleButton } fro
 const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale']
 // 宿主 slots.inject 返回非函数时的占位 disposer：保持 !== null 守卫始终成立，避免重复注册。
 const NOOP_DISPOSE = () => {}
+// 样式节点共享引用计数：只删除本插件创建且最后一个实例释放的节点。
+const styleRefs = new WeakMap()
 
 function apply(ctx) {
   function warn(message, error) {
@@ -35,10 +37,20 @@ function apply(ctx) {
       if (!existing) {
         style.id = 'dsh-session-split-style'
         document.head.appendChild(style)
+        styleRefs.set(style, 1)
+      } else if (styleRefs.has(style)) {
+        styleRefs.set(style, styleRefs.get(style) + 1)
       }
       style.textContent = UI_CSS
       return () => {
-        try { style.remove() } catch {}
+        const refs = styleRefs.get(style)
+        if (typeof refs !== 'number') return
+        if (refs <= 1) {
+          styleRefs.delete(style)
+          try { style.remove() } catch {}
+        } else {
+          styleRefs.set(style, refs - 1)
+        }
       }
     }, 'session-split styles')
   } catch (error) {
@@ -198,7 +210,23 @@ function apply(ctx) {
         mountSlots()
       }
       c.start()
+      const flushOnUnload = () => {
+        try { c.flushPersist() } catch {}
+      }
+      const win = typeof window !== 'undefined' ? window : null
+      if (win && typeof win.addEventListener === 'function') {
+        try {
+          win.addEventListener('pagehide', flushOnUnload)
+          win.addEventListener('beforeunload', flushOnUnload)
+        } catch {}
+      }
       return () => {
+        if (win && typeof win.removeEventListener === 'function') {
+          try {
+            win.removeEventListener('pagehide', flushOnUnload)
+            win.removeEventListener('beforeunload', flushOnUnload)
+          } catch {}
+        }
         try { c.dispose() } catch {}
         if (controller === c) controller = null
         unmountToggle()

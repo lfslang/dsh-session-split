@@ -1,15 +1,14 @@
 # DSH分屏插件 · 版本迭代日志
 
-> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.86`（2026-12-20），共 94 个版本。  
+> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.87`（2026-12-20），共 95 个版本。
 > 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。
 
-## 当前版本发布说明（v0.3.86）
+## 当前版本发布说明（v0.3.87）
 
-- **包含 Debug 修复**：`v0.3.85` 修复输入长文本时输入框先向下伸长、超出底端再上移的问题。根因是 composer seat 顶部对齐且 `--dss-composer-extra` 下一帧才更新；现改为底部锚定（`justify-content: flex-end`）+ `composerTailHeight()` 冻结自然底部留白（`--dss-composer-tail`），内容增长只向上扩展。
-- **审计范围**：普通分屏窗格、单窗格、聚焦模式、明暗主题共用同一 active-pane seat 规则；takeover 模式显式恢复顶部锚定与零上下 padding。
-- **实测**：正常界面输入卡片高度 98→178 时底部坐标 715 不变、顶部 617→537；聚焦模式底部 685 不变、顶部同步上移；恢复后回到原基线。
-- **同时发布**：本文件 `VERSION_LOG.md` 补全历史版本迭代日志；官网 `/version-log/`、共享资料包、GitHub Release 与四中心同步。
-- **测试**：208 项全部通过；`lib/client.js` md5 保持 `aedb83b3fa9f7fd006ac635a4645cd6c`（与 0.3.85 相同，本版为发布/文档版）。
+- **三模型审计修复**：修复 `removeVertical` 行数不对称丢会话、清空当前主会话格被回填、`openSession` 异常裸抛并跳过 sync/persist、dispose 后异步写入、composer 底部留白未计入高度、fixed 包含块聚焦坐标错位、同格切会话后 MutationObserver 失锚、V 选择器空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/压缩边界、notice 不可见、样式节点误删、页面卸载未 flush 等。
+- **构建与发布加固**：build 校验相对 import 的 ORDER 与先后顺序；transform 保护多行模板字符串、多行 export fail-fast、注释/别名/type/多声明导出处理；package 增加 prepublishOnly 并修正 files 清单。
+- **实测**：`npm test` 238 项全部通过；`lib/client.js` md5 `d12f6b38661d2af5b3517be00c914156`；所有测试在每批修复后重新全量运行。
+- **同时发布**：`VERSION_LOG.md`、CHANGELOG、GitHub Release v0.3.87 同步更新。
 
 ## 迭代主线
 
@@ -57,15 +56,17 @@
 - 0.3.83：新增新手指南 GUIDE.zh.md、14 镜头视频素材包、官网 /guide/、GitHub 文件秘钥发布脚本；测试 205。
 - 0.3.84：GUIDE 补全 16 张中文界面标注图与完整操作步骤、共享目录单文件 HTML 手册（图片内嵌）、官网 guide 同步；测试 206。
 
-### 0.3.85 – 0.3.86 · 输入框修复与版本日志归档
+### 0.3.85 – 0.3.87 · 输入框修复、版本日志归档与三模型审计修复
 
 - 0.3.85：修复输入长文本时输入框先向下伸长再上移——composer seat 底部锚定、composerTailHeight 与 --dss-composer-tail 冻结自然底部留白；普通/单窗格/聚焦/明暗主题统一覆盖，takeover 单独回退；实测卡片底部坐标固定、顶部随内容上移；测试 207。
 - 0.3.86：将输入框修复作为正式发布包，补充完整版本更新说明与版本迭代日志 VERSION_LOG.md（本文件，覆盖 0.1.0–0.3.86 全部 94 个版本），并同步 GitHub Release、官网、共享资料包与四中心；测试 208。
+- 0.3.87：依据三模型代码审计汇总修复 removeVertical 丢会话、清空主会话格回填、openSession 异常裸抛、dispose 后异步写入、composer tail 高度、fixed 包含块聚焦坐标、MutationObserver 失锚、picker 空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/MIN_FRACTION、notice 可见性、样式节点引用计数、页面卸载 flush、构建 transform/ORDER 校验与发布配置；测试 238。
 
 ## 版本总览
 
 | 版本 | 日期 | 更新摘要 |
 |---|---|---|
+| v0.3.87 | 2026-12-20 | 依据三模型代码审计结果完成稳定性修复： |
 | v0.3.86 | 2026-12-20 | 将 v0.3.85 的 Debug 修复（输入长文本时输入框先向下伸出再上移）作为正式版本发布到 GitHub；本版代码与 v0.3.85 相同（lib/client.js md5 aedb8… |
 | v0.3.85 | 2026-12-20 | 修复输入长文本时输入框先向下伸长、超出底端再上移的违和动画：composer seat 改为底部锚定（justify-content: flex-end），新增 composerTailHei… |
 | v0.3.84 | 2026-12-20 | 新手操作手册补全为图文教程：GUIDE.zh.md 嵌入 16 张中文界面标注图（整体浅色/深色、激活焦点、标题栏按钮、V 会话选择器、+ 工作区、重命名、空窗格、工作状态、分屏菜单、激活窗格… |
@@ -164,6 +165,17 @@
 ## 完整版本记录
 
 以下按新→旧顺序保留每个版本在 `CHANGELOG.md` 中的全部更新条目。
+
+### v0.3.87 — 2026-12-20
+
+- 依据三模型代码审计结果完成稳定性修复：
+  - 核心：`removeVertical` 左右列行数不对称时保留两侧全部行并保证合并后 split 与行数一致；`addVertical` 压缩结果夹紧到 `MIN_FRACTION`；`clamp`/`clampFraction` 处理 NaN/Infinity；`addVertical`/`addHorizontal` 使用 `MAX_COLUMNS`/`MAX_CELLS` 上限；修正几何注释。
+  - 控制器：显式清空当前主会话激活格后不再被 `ensureCurrentCell` 回填；`openSession` 异常不再裸抛，保留 state 同步、落盘与 `notice` 提示；dispose 后异步失败路径不再写 notice/storage；移除列中仍有会话时给出“会话仍在左侧列表”提示；新增 `dismissNotice` 与 `flushPersist`。
+  - UI：composer `composerExtraHeight` 把 `--dss-composer-tail` 计入基准，内容增长不再侵占顶部；fixed 包含块祖先下聚焦坐标换算到包含块坐标系并刷新检测；MutationObserver 同格切换会话后重新锚定并只对 composer 相关变更触发 probe；V 选择器无结果按 Enter 不再清空窗格；列 key 稳定为列索引；Esc 识别 tooltip；列宽动画遵循 prefers-reduced-motion；工作区选择器/重命名关闭后恢复焦点；notice 渲染为可关闭提示；done 状态徽章与标题栏关闭闪烁；修复浮层与焦点细节。
+  - 客户端：样式节点按引用计数共享清理，页面 `pagehide`/`beforeunload` 时 flush 持久化。
+  - 构建与发布：build 校验相对 import 均在 ORDER 且先于引用方；transform 对多行 export 列表 fail-fast、保护多行模板字符串内容、支持别名导出映射、剥离注释并支持多声明；`package.json` 增加 `prepublishOnly`，`files` 补 `GUIDE.zh.md`/`VERSION_LOG.md`，`docs` 收窄为 `docs/images` 与 `docs/preview.svg`。
+- 测试：新增/更新 30 项回归测试，`npm test` 238 项全部通过；`lib/client.js` 重建为 `d12f6b38661d2af5b3517be00c914156`。
+- 同步更新 `VERSION_LOG.md` 版本迭代日志与 GitHub Release v0.3.87。
 
 ### v0.3.86 — 2026-12-20
 

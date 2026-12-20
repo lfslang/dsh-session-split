@@ -130,6 +130,7 @@ export function createController(deps) {
   let internalMainId = null
   let syncing = false
   let syncAgain = false
+  let wasReady = false
   let disposed = false
   let started = false
   let persistedOnce = false
@@ -232,9 +233,12 @@ export function createController(deps) {
     if (ready && state.enabled) {
       const pruned = core.pruneSessions(state, new Set(Object.keys(byId)), archived)
       if (pruned !== state) state = pruned
-      const ensured = core.ensureCurrentCell(state, currentId)
-      if (ensured !== state) state = ensured
+      if (!wasReady) {
+        const ensured = core.ensureCurrentCell(state, currentId)
+        if (ensured !== state) state = ensured
+      }
     }
+    wasReady = ready && state.enabled
 
     // 当前宿主会话变化：内部发起的变化用标记跳过，避免循环
     if (currentId === internalMainId) {
@@ -286,6 +290,7 @@ export function createController(deps) {
 
   function doActivateCell(col, row) {
     if (disposed) return
+    let openError = null
     const next = core.activateCell(state, col, row)
     if (next !== state) {
       state = next
@@ -297,15 +302,20 @@ export function createController(deps) {
           uiWorkspace?.openSession?.(id)
         } catch (err) {
           internalMainId = null
-          throw err
+          openError = err
         }
       }
     }
     sync()
+    if (openError) {
+      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      commit()
+    }
   }
 
   function doSetCellSession(col, row, id) {
     if (disposed) return
+    let openError = null
     const next = core.setCellSession(state, col, row, id)
     if (next !== state) {
       state = next
@@ -320,12 +330,16 @@ export function createController(deps) {
             uiWorkspace?.openSession?.(id)
           } catch (err) {
             internalMainId = null
-            throw err
+            openError = err
           }
         }
       }
     }
     sync()
+    if (openError) {
+      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      commit()
+    }
   }
 
   function withCoreChange(fn) {
@@ -359,6 +373,7 @@ export function createController(deps) {
       doSetCellSession(col, row, id)
       return id
     } catch (err) {
+      if (disposed) return null
       notice = err?.message ? String(err.message) : '新建会话失败'
       commit()
       return null
@@ -382,12 +397,14 @@ export function createController(deps) {
         reference => reference.binding.session.rename(clean),
       )
       if (!result || result.ok !== true) {
+        if (disposed) return false
         notice = result && result.error && result.error.message ? String(result.error.message) : '重命名失败'
         commit()
         return false
       }
       return true
     } catch (err) {
+      if (disposed) return false
       notice = err?.message ? String(err.message) : '重命名失败'
       commit()
       return false
@@ -403,7 +420,19 @@ export function createController(deps) {
   }
 
   function removeVertical(index, keepSide) {
-    withCoreChange(s => core.removeVertical(s, index, keepSide))
+    if (disposed) return
+    const next = core.removeVertical(state, index, keepSide)
+    if (next === state) return
+    const removed = new Set(core.allCells(state).map(c => c.id).filter(id => id !== null))
+    state = next
+    for (const cell of core.allCells(state)) {
+      if (cell.id !== null) removed.delete(cell.id)
+    }
+    sync()
+    if (removed.size > 0) {
+      notice = '已移除列：会话仍在左侧会话列表，可重新添加'
+      commit()
+    }
   }
 
   function addHorizontal(col, fraction) {
@@ -441,6 +470,12 @@ export function createController(deps) {
 
   function setHaloLevel(value) {
     withCoreChange(s => core.setHaloLevel(s, value))
+  }
+
+  function dismissNotice() {
+    if (disposed || notice === '') return
+    notice = ''
+    commit()
   }
 
   function enable() {
@@ -557,6 +592,7 @@ export function createController(deps) {
     store,
     actions: {
       addVertical,
+      dismissNotice,
       moveVertical,
       removeVertical,
       addHorizontal,
@@ -576,6 +612,7 @@ export function createController(deps) {
     },
     start,
     checkTabs,
+    flushPersist,
     dispose,
   }
 }

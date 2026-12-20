@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.87 — 2026-12-20
+
+- 依据三模型代码审计结果完成稳定性修复：
+  - 核心：`removeVertical` 左右列行数不对称时保留两侧全部行并保证合并后 split 与行数一致；`addVertical` 压缩结果夹紧到 `MIN_FRACTION`；`clamp`/`clampFraction` 处理 NaN/Infinity；`addVertical`/`addHorizontal` 使用 `MAX_COLUMNS`/`MAX_CELLS` 上限；修正几何注释。
+  - 控制器：显式清空当前主会话激活格后不再被 `ensureCurrentCell` 回填；`openSession` 异常不再裸抛，保留 state 同步、落盘与 `notice` 提示；dispose 后异步失败路径不再写 notice/storage；移除列中仍有会话时给出“会话仍在左侧列表”提示；新增 `dismissNotice` 与 `flushPersist`。
+  - UI：composer `composerExtraHeight` 把 `--dss-composer-tail` 计入基准，内容增长不再侵占顶部；fixed 包含块祖先下聚焦坐标换算到包含块坐标系并刷新检测；MutationObserver 同格切换会话后重新锚定并只对 composer 相关变更触发 probe；V 选择器无结果按 Enter 不再清空窗格；列 key 稳定为列索引；Esc 识别 tooltip；列宽动画遵循 prefers-reduced-motion；工作区选择器/重命名关闭后恢复焦点；notice 渲染为可关闭提示；done 状态徽章与标题栏关闭闪烁；修复浮层与焦点细节。
+  - 客户端：样式节点按引用计数共享清理，页面 `pagehide`/`beforeunload` 时 flush 持久化。
+  - 构建与发布：build 校验相对 import 均在 ORDER 且先于引用方；transform 对多行 export 列表 fail-fast、保护多行模板字符串内容、支持别名导出映射、剥离注释并支持多声明；`package.json` 增加 `prepublishOnly`，`files` 补 `GUIDE.zh.md`/`VERSION_LOG.md`，`docs` 收窄为 `docs/images` 与 `docs/preview.svg`。
+- 测试：新增/更新 30 项回归测试，`npm test` 238 项全部通过；`lib/client.js` 重建为 `d12f6b38661d2af5b3517be00c914156`。
+- 同步更新 `VERSION_LOG.md` 版本迭代日志与 GitHub Release v0.3.87。
+
 ## 0.3.86 — 2026-12-20
 
 - 将 v0.3.85 的 Debug 修复（输入长文本时输入框先向下伸出再上移）作为正式版本发布到 GitHub；本版代码与 v0.3.85 相同（`lib/client.js` md5 `aedb83b3fa9f7fd006ac635a4645cd6c`），重点补充发布说明与文档。

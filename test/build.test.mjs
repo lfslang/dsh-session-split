@@ -28,7 +28,7 @@ test('清单字段完整且资源文件存在', () => {
   assert.ok(pkg.exports['./locale/*.json'], 'exports 须含 "./locale/*.json"')
   assert.ok(pkg.exports['./icon'], 'exports 须含 "./icon"')
   assert.ok(pkg.exports['./package.json'], 'exports 须含 "./package.json"')
-  for (const f of ['index.js', 'lib/client.js', 'cordis.patch.yml', 'icon.svg', 'docs', 'README.md', 'README.zh.md', 'LICENSE']) {
+  for (const f of ['index.js', 'lib/client.js', 'cordis.patch.yml', 'icon.svg', 'docs/images', 'docs/preview.svg', 'GUIDE.zh.md', 'VERSION_LOG.md', 'README.md', 'README.zh.md', 'LICENSE']) {
     assert.ok(pkg.files.includes(f), `files 须含 ${f}`)
   }
   assert.ok(pkg.files.includes('locale/*.json'), 'files 须含 locale/*.json')
@@ -216,7 +216,7 @@ test('版本迭代日志覆盖 CHANGELOG 全部版本并含当前发布说明', 
   const log = read('VERSION_LOG.md')
   assert.ok(versions.length >= 90, 'CHANGELOG 须包含全部历史版本')
   for (const v of versions) assert.ok(log.includes(`### v${v} —`), `VERSION_LOG 缺少版本 v${v}`)
-  assert.ok(log.includes('## 当前版本发布说明（v0.3.86）'), '版本日志须包含当前发布说明')
+  assert.ok(log.includes('## 当前版本发布说明（v0.3.87）'), '版本日志须包含当前发布说明')
   assert.ok(log.includes('composerTailHeight'), '当前发布说明须说明输入框底部锚定修复')
   assert.ok(log.includes('v0.1.0'), '版本日志须覆盖首版 v0.1.0')
 })

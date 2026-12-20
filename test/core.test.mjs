@@ -82,6 +82,12 @@ test('addVertical 压缩既有列、右侧追加空列、继承右侧列 split�
   assert.equal(addVertical(s, 1), s)
   assert.equal(addVertical(s, 0), s)
 })
+test('addVertical 压缩结果夹紧到 MIN_FRACTION，避免重载布局变化', () => {
+  const s = defaultState({ narrow: false })
+  const n = addVertical(s, 0.03)
+  assert.deepEqual(n.vertical, [0.02, 0.03])
+  assert.equal(n.columns.length, 3)
+})
 test('moveVertical respects neighbors and bounds', () => {
   let s = addVertical(defaultState({ narrow: false }), 0.3)
   s = moveVertical(s, 0, 0.2); assert.deepEqual(s.vertical, [0.2, 0.3])
@@ -94,12 +100,25 @@ test('removeVertical merges keeping left, fills empty from right', () => {
   const s = { version: 1, enabled: true, vertical: [0.25, 0.75], columns: [{ split: null, sessions: ['a'] }, { split: 0.5, sessions: ['b', null] }, { split: null, sessions: [null] }], active: { col: 1, row: 1 }, tabsSaved: false }
   const n = removeVertical(s, 0)
   assert.deepEqual(n.vertical, [0.75])
-  assert.deepEqual(n.columns, [{ split: null, sessions: ['a'] }, { split: null, sessions: [null] }])
-  assert.deepEqual(n.active, { col: 0, row: 0 })
+  assert.deepEqual(n.columns, [{ split: 0.5, sessions: ['a', null] }, { split: null, sessions: [null] }])
+  assert.deepEqual(n.active, { col: 0, row: 1 })
   const n2 = removeVertical(s, 1)
   assert.deepEqual(n2.vertical, [0.25])
   assert.deepEqual(n2.columns, [{ split: null, sessions: ['a'] }, { split: 0.5, sessions: ['b', null] }])
   assert.deepEqual(n2.active, { col: 1, row: 1 })
+})
+
+test('removeVertical 行数不对称时保留两侧全部行，合并后 split 与行数一致', () => {
+  const s = { version: 1, enabled: true, vertical: [0.5], columns: [{ split: null, sessions: ['a'] }, { split: 0.5, sessions: ['b', 'B'] }], active: { col: 1, row: 1 }, tabsSaved: false }
+  const left = removeVertical(s, 0, 'left')
+  assert.equal(left.columns.length, 1)
+  assert.deepEqual(left.columns[0].sessions, ['a', 'B'])
+  assert.equal(left.columns[0].split, 0.5)
+  assert.deepEqual(left.active, { col: 0, row: 1 })
+  const right = removeVertical(s, 0, 'right')
+  assert.equal(right.columns.length, 1)
+  assert.deepEqual(right.columns[0].sessions, ['b', 'B'])
+  assert.equal(right.columns[0].split, 0.5)
 })
 test('addHorizontal / moveHorizontal / removeHorizontal', () => {
   let s = setCellSession(defaultState({ narrow: false }), 0, 0, 's1')

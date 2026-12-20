@@ -176,6 +176,10 @@ function makeWorld(options = {}) {
     setTabsLoaded(v) {
       tabsLoadedState = v
     },
+    setListReady(v) {
+      listPhase = v ? 'ready' : 'loading'
+      notifyList()
+    },
     get tabsEnabled() {
       return tabsStateEnabled
     },
@@ -767,6 +771,92 @@ test('persist pending trailing 在 dispose 时立即 flush 最终状态', () => 
   }
 })
 
+test('列表先 loading 后就绪时仍自动填入当前主会话', () => {
+  const w = makeWorld({ narrow: false, current: 's1', ready: false })
+  w.controller.start()
+  assert.equal(w.snap().columns[0].sessions[0], null)
+  w.setListReady(true)
+  assert.equal(w.snap().columns[0].sessions[0], 's1')
+})
+
+test('清空当前主会话所在激活格后保持为空，不被 ensureCurrentCell 回填', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  assert.equal(w.snap().columns[0].sessions[0], 's1')
+  w.actions.setCellSession(0, 0, null)
+  assert.equal(w.snap().columns[0].sessions[0], null, '显式清空后不得立即回填')
+  w.notifyList()
+  assert.equal(w.snap().columns[0].sessions[0], null, '后续列表刷新也不得回填')
+})
+
+test('dismissNotice 清除 notice 并发布', async () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.setRenameResult({ ok: false, error: { message: '冲突名' } })
+  await w.actions.renameSession('s1', '新名')
+  assert.equal(w.snap().notice, '冲突名')
+  w.actions.dismissNotice()
+  assert.equal(w.snap().notice, '')
+})
+
+test('flushPersist 立即写盘并清除 pending timer', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  try {
+    const w = makeWorld({ narrow: false, current: 's1' })
+    const writes = []
+    const rawSetItem = w.storage.setItem.bind(w.storage)
+    w.storage.setItem = (key, value) => {
+      writes.push(JSON.parse(value))
+      rawSetItem(key, value)
+    }
+    w.controller.start()
+    w.actions.setInputHeight(200)
+    assert.equal(writes.length, 1)
+    w.controller.flushPersist()
+    assert.equal(writes.length, 2)
+    assert.equal(writes.at(-1).inputHeight, 200)
+    mock.timers.tick(1000)
+    assert.equal(writes.length, 2)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('removeVertical 移除列中仍有会话时记录提示（会话仍在左侧列表）', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 's2')
+  w.actions.removeVertical(0, 'left')
+  assert.equal(w.snap().columns.length, 1)
+  assert.match(w.snap().notice, /左侧.*会话列表|会话列表/)
+})
+
+test('dispose 后 createSessionInWorkspace 失败不写 notice/storage', async () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.setConnectError(new Error('no access'))
+  const p = w.actions.createSessionInWorkspace(1, 0, 'ws-1')
+  w.controller.dispose()
+  const afterDispose = w.snap()
+  const storageBefore = w.storageData.get(STORAGE_KEY)
+  assert.equal(await p, null)
+  assert.equal(w.snap(), afterDispose)
+  assert.equal(w.storageData.get(STORAGE_KEY), storageBefore)
+})
+
+test('dispose 后 renameSession 失败不写 notice/storage', async () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.setRenameResult({ ok: false, error: { message: '冲突' } })
+  const p = w.actions.renameSession('s1', '新名')
+  w.controller.dispose()
+  const afterDispose = w.snap()
+  const storageBefore = w.storageData.get(STORAGE_KEY)
+  assert.equal(await p, false)
+  assert.equal(w.snap(), afterDispose)
+  assert.equal(w.storageData.get(STORAGE_KEY), storageBefore)
+})
+
 // ---------------------------------------------------------------------------
 // 宿主保真世界：retain/release 同步 publish list（zustand 同步通知），
 // uiWorkspace.openSession 复刻宿主 replaceMain 的顺序：
@@ -1026,20 +1116,21 @@ test('宿主保真：openSession 未保留目标时陈旧 internalMainId 被清�
   assert.deepEqual([...snap.refs.keys()].sort(), ['a', 'x'])
 })
 
-test('宿主保真：openSession 抛错不被静默吞掉，内部标记清理后控制器仍正常联动', () => {
+test('宿主保真：openSession 抛错不裸抛，已改状态同步发布并记录 notice', async () => {
   const w = makeHostWorld({ initialCurrent: 'a' })
   w.controller.start()
   const err = new Error('host open failed')
   w.setOpenSessionError(err)
-  assert.throws(() => w.actions.setCellSession(0, 0, 'x'), /host open failed/)
-  w.setOpenSessionError(null)
-  // 宿主窗口重绘/列表刷新：主会话仍为 a，只是列表重新发布
-  w.notifyList()
+  assert.doesNotThrow(() => w.actions.setCellSession(0, 0, 'x'))
   let snap = w.snap()
-  assert.equal(snap.columns[0].sessions[0], 'x', '宿主 openSession 失败后，列表刷新不得把 x 冲回 a')
-  assert.equal(snap.refs.has('x'), true)
+  assert.equal(snap.columns[0].sessions[0], 'x', '状态变更仍须同步发布')
+  assert.equal(snap.refs.has('x'), true, '新格会话须被 retain')
+  assert.match(snap.notice, /host open failed/)
   assert.equal(w.currentMain, 'a')
+  await sleep(120)
+  assert.equal(JSON.parse(w.storageData.get(STORAGE_KEY)).columns[0].sessions[0], 'x', '已改状态须落盘')
   // 宿主随后正常把 x 设为主会话，控制器应完成同步且不残留旧标记
+  w.setOpenSessionError(null)
   w.openSession('x')
   snap = w.snap()
   assert.equal(snap.columns[0].sessions[0], 'x')

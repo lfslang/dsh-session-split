@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-split",
-  "version": "0.3.86",
+  "version": "0.3.87",
   "type": "module",
   "description": "DSH Split View (DSH分屏插件): view multiple DeepSeek Harness sessions side by side in a resizable grid with one shared prompt box, clear active-pane focus and per-title status colors, so you can manage attention and monitor tasks at a glance.",
   "icon": "./icon.svg",
@@ -18,7 +18,10 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "docs",
+    "docs/images",
+    "docs/preview.svg",
+    "GUIDE.zh.md",
+    "VERSION_LOG.md",
     "CHANGELOG.md",
     "README.md",
     "LICENSE",
@@ -26,7 +29,8 @@
   ],
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run build && npm test"
   },
   "engines": {
     "node": ">=20",

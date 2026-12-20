@@ -9,6 +9,9 @@ test('clamp', () => {
   assert.equal(clamp(0.9, 0.2, 0.8), 0.8)
   assert.equal(clamp(0.2, 0.2, 0.8), 0.2)
   assert.equal(clamp(0.8, 0.2, 0.8), 0.8)
+  assert.equal(clamp(Infinity, 0.2, 0.8), 0.8)
+  assert.equal(clamp(-Infinity, 0.2, 0.8), 0.2)
+  assert.equal(clamp(NaN, 0.2, 0.8), 0.2)
 })
 
 test('boundaries', () => {
@@ -303,6 +306,8 @@ test('composerExtraHeight：内容超出基准输入高度时才向上扩展（c
   assert.equal(composerExtraHeight(NaN, 140), 0)
   assert.equal(composerExtraHeight(180, undefined), 0)
   assert.equal(composerExtraHeight(null, 140), 0)
+  assert.equal(composerExtraHeight(180, 140, 12), 52)
+  assert.equal(composerExtraHeight(128, 140, 12), 0)
 })
 
 test('composerTailHeight：底部留白按首个内容高度冻结，避免内容增长时先向下再上移', () => {

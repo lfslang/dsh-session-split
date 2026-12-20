@@ -32,6 +32,7 @@ function parseExportList(body) {
   for (const part of body.split(',')) {
     const entry = part.trim()
     if (!entry) continue
+    if (/^type\s+/.test(entry)) throw new Error(`transform: 不支持 type 导出条目「${entry}」`)
     const alias = /^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$/.exec(entry)
     if (alias) entries.push({ local: alias[1], exported: alias[2], aliased: true })
     else entries.push({ local: entry, exported: entry, aliased: false })
@@ -44,22 +45,143 @@ function resolveSpecifier(file, specifier) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))
 }
 
-// 从源码提取导出名（供 build.mjs 内联 namespace import 时使用）。
-export function exportedNames(src) {
-  const names = []
+// 去掉字符串与注释，仅保留代码骨架（保留换行），供导出/导入静态扫描使用。
+function stripCommentsAndStrings(src) {
+  let out = ''
+  let mode = null
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const ch = src[i]
+    const next = src[i + 1]
+    if (mode === 'line') {
+      if (ch === '\n') { mode = null; out += '\n' } else out += ' '
+      i += 1
+      continue
+    }
+    if (mode === 'block') {
+      if (ch === '*' && next === '/') { out += '  '; i += 2; mode = null } else { out += ch === '\n' ? '\n' : ' '; i += 1 }
+      continue
+    }
+    if (mode === 'single' || mode === 'double' || mode === 'template') {
+      if (ch === '\\') { out += '  '; i += 2; continue }
+      const end = mode === 'single' ? "'" : (mode === 'double' ? '"' : '`')
+      if (ch === end) { mode = null; out += ' '; i += 1; continue }
+      out += ch === '\n' ? '\n' : ' '
+      i += 1
+      continue
+    }
+    if (ch === '/' && next === '/') { mode = 'line'; out += '  '; i += 2; continue }
+    if (ch === '/' && next === '*') { mode = 'block'; out += '  '; i += 2; continue }
+    if (ch === "'") { mode = 'single'; out += ' '; i += 1; continue }
+    if (ch === '"') { mode = 'double'; out += ' '; i += 1; continue }
+    if (ch === '`') { mode = 'template'; out += ' '; i += 1; continue }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+function splitTopLevelCommas(text) {
+  const parts = []
+  let depth = 0
+  let current = ''
+  for (const ch of text) {
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1)
+    if (ch === ',' && depth === 0) { parts.push(current); current = ''; continue }
+    current += ch
+  }
+  parts.push(current)
+  return parts
+}
+
+// 提取导出绑定 { exported, local }（供 namespace import 内联与 exportedNames 共用）。
+export function exportedBindings(src) {
+  const code = stripCommentsAndStrings(src)
+  const bindings = []
   let m
-  const declRe = /^\s*export\s+(?:async\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm
-  while ((m = declRe.exec(src))) names.push(m[1])
-  const listRe = /^\s*export\s*\{([^}]*)\}\s*;?\s*$/gm
-  while ((m = listRe.exec(src))) {
-    for (const part of m[1].split(',')) {
-      const entry = part.trim()
-      if (!entry) continue
-      const alias = /^([A-Za-z_$][\w$]*)\s+as\s+([A-Za-z_$][\w$]*)$/.exec(entry)
-      names.push(alias ? alias[2] : entry)
+  const declRe = /^[ \t]*export\s+(?:async\s+)?(const|let|var|function|class)\s+(.+)$/gm
+  while ((m = declRe.exec(code))) {
+    const kind = m[1]
+    const rest = m[2]
+    if (kind === 'const' || kind === 'let' || kind === 'var') {
+      for (const part of splitTopLevelCommas(rest)) {
+        const name = /^\s*([A-Za-z_$][\w$]*)/.exec(part)
+        if (name) bindings.push({ exported: name[1], local: name[1] })
+      }
+    } else {
+      const name = /^\s*([A-Za-z_$][\w$]*)/.exec(rest)
+      if (name) bindings.push({ exported: name[1], local: name[1] })
     }
   }
-  return names
+  const listRe = /^[ \t]*export\s*\{([^}]*)\}[ \t]*;?[ \t]*$/gm
+  while ((m = listRe.exec(code))) {
+    for (const entry of parseExportList(m[1])) {
+      if (entry.aliased) bindings.push({ exported: entry.exported, local: entry.local })
+      else bindings.push({ exported: entry.exported, local: entry.local })
+    }
+  }
+  return bindings
+}
+
+// 从源码提取导出名（供 build.mjs 内联 namespace import 时使用）。
+export function exportedNames(src) {
+  return exportedBindings(src).map(b => b.exported)
+}
+
+// 返回源码中相对 import 解析后的目标文件（构建 ORDER 校验用）。
+export function relativeImportTargets(src, file) {
+  const targets = []
+  let inBlock = false
+  for (const line of src.split('\n')) {
+    if (inBlock) { if (line.includes('*/')) inBlock = false; continue }
+    const t = line.trim()
+    if (t.startsWith('//')) continue
+    if (t.startsWith('/*')) { if (!t.includes('*/')) inBlock = true; continue }
+    const m = /^\s*import\b[^'"]*from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/.exec(line)
+    if (!m) continue
+    const spec = m[1] || m[2]
+    if (spec && spec.startsWith('.')) targets.push(resolveSpecifier(file, spec))
+  }
+  return targets
+}
+
+// 标记位于多行模板字符串内部的源码行下标（0 基），这些行必须原样保留。
+function templateInteriorLines(src) {
+  const lines = new Set()
+  let mode = null
+  let inTemplate = false
+  let line = 0
+  let i = 0
+  const n = src.length
+  while (i < n) {
+    const ch = src[i]
+    const next = src[i + 1]
+    if (ch === '\n') { line += 1; if (inTemplate) lines.add(line); mode = mode === 'line' ? null : mode; i += 1; continue }
+    if (mode === 'line') { i += 1; continue }
+    if (mode === 'block') { if (ch === '*' && next === '/') { mode = null; i += 2 } else i += 1; continue }
+    if (mode === 'single' || mode === 'double') {
+      if (ch === '\\') { i += 2; continue }
+      const end = mode === 'single' ? "'" : '"'
+      if (ch === end) mode = null
+      i += 1
+      continue
+    }
+    if (inTemplate) {
+      if (ch === '\\') { i += 2; continue }
+      if (ch === '`') inTemplate = false
+      i += 1
+      continue
+    }
+    if (ch === '/' && next === '/') { mode = 'line'; i += 2; continue }
+    if (ch === '/' && next === '*') { mode = 'block'; i += 2; continue }
+    if (ch === "'") { mode = 'single'; i += 1; continue }
+    if (ch === '"') { mode = 'double'; i += 1; continue }
+    if (ch === '`') { inTemplate = true; i += 1; continue }
+    i += 1
+  }
+  return lines
 }
 
 /**
@@ -74,8 +196,15 @@ export function transformSource(src, file, fileName, resolveExports) {
   const isClient = fileName === 'client.mjs' || (fileName == null && path.posix.basename(file) === 'client.mjs')
   const out = []
   let inBlockComment = false
+  const templateLines = templateInteriorLines(src)
+  const lines = src.split('\n')
 
-  for (const line of src.split('\n')) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex]
+    if (templateLines.has(lineIndex)) {
+      out.push(line)
+      continue
+    }
     // 块注释内（含跨行）：原样保留，直到行内含 `*/` 结束。
     if (inBlockComment) {
       out.push(line)
@@ -109,7 +238,12 @@ export function transformSource(src, file, fileName, resolveExports) {
       if (!Array.isArray(names)) {
         throw new Error(`transform(${file}): 未解析 namespace import「${line.trim()}」`)
       }
-      out.push(`const ${ns[1]} = { ${names.join(', ')} }`)
+      const parts = names.map((name) => {
+        if (typeof name === 'string') return name
+        if (!name || typeof name !== 'object') return ''
+        return name.exported === name.local ? name.local : `${name.exported}: ${name.local}`
+      }).filter(Boolean)
+      out.push(`const ${ns[1]} = { ${parts.join(', ')} }`)
       continue
     }
 
@@ -130,6 +264,9 @@ export function transformSource(src, file, fileName, resolveExports) {
     }
 
     // 5) export 列表。
+    if (/^\s*export\s*\{/.test(line) && !EXPORT_LIST.test(line)) {
+      throw new Error(`transform(${file}): 多行 export 列表需改为单行或手工处理「${line.trim()}」`)
+    }
     const em = EXPORT_LIST.exec(line)
     if (em) {
       const entries = parseExportList(em[1])

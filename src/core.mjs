@@ -26,6 +26,9 @@ function normalizeInputHeight(value) {
 }
 
 function clampFraction(value) {
+  if (Number.isNaN(value)) return MIN_FRACTION
+  if (value === Infinity) return 1 - MIN_FRACTION
+  if (value === -Infinity) return MIN_FRACTION
   return Math.min(1 - MIN_FRACTION, Math.max(MIN_FRACTION, value))
 }
 
@@ -150,9 +153,9 @@ export function setHaloLevel(state, value) {
 }
 
 export function addVertical(state, fraction) {
-  if (state.vertical.length >= MAX_VERTICAL || !isFraction(fraction) || fraction <= 0 || fraction >= 1) return state
+  if (state.vertical.length >= MAX_VERTICAL || state.columns.length >= MAX_COLUMNS || !isFraction(fraction) || fraction <= 0 || fraction >= 1) return state
   // 新增列：既有列整体按 fraction 同比例压缩到 [0, fraction]，右侧 [fraction, 1] 追加新空列。
-  const vertical = [...state.vertical.map(v => v * fraction), fraction]
+  const vertical = [...state.vertical.map(v => clampFraction(v * fraction)), fraction]
   const last = state.columns[state.columns.length - 1] || { split: null, sessions: [null] }
   const newCol = { split: last.split, sessions: last.split === null ? [null] : [null, null] }
   const columns = [...state.columns, newCol]
@@ -175,7 +178,7 @@ export function removeVertical(state, index, keepSide = 'left') {
   if (!Number.isInteger(index) || index < 0 || index >= state.vertical.length) return state
   const left = state.columns[index]
   const right = state.columns[index + 1]
-  const rows = left.sessions.length
+  const rows = Math.max(left.sessions.length, right.sessions.length)
   const sessions = []
   const seen = new Set()
   const keepRight = keepSide === 'right'
@@ -190,7 +193,10 @@ export function removeVertical(state, index, keepSide = 'left') {
       sessions.push(id)
     }
   }
-  const merged = { split: left.split, sessions }
+  const rawSplit = keepRight
+    ? (right.split ?? left.split ?? 0.5)
+    : (left.split ?? right.split ?? 0.5)
+  const merged = { split: rows > 1 ? rawSplit : null, sessions }
   const columns = [...state.columns.slice(0, index), merged, ...state.columns.slice(index + 2)]
   const vertical = state.vertical.filter((_, i) => i !== index)
   let active = state.active
@@ -204,6 +210,7 @@ export function removeVertical(state, index, keepSide = 'left') {
 
 export function addHorizontal(state, colIndex, fraction) {
   if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= state.columns.length) return state
+  if (allCells(state).length >= MAX_CELLS) return state
   const col = state.columns[colIndex]
   if (col.split !== null || !isFraction(fraction)) return state
   const updated = { split: fraction, sessions: [col.sessions[0] ?? null, null] }

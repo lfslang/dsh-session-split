@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.3.86'
+CUR = '0.3.87'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -43,9 +43,10 @@ PHASES = [
         '0.3.83：新增新手指南 GUIDE.zh.md、14 镜头视频素材包、官网 /guide/、GitHub 文件秘钥发布脚本；测试 205。',
         '0.3.84：GUIDE 补全 16 张中文界面标注图与完整操作步骤、共享目录单文件 HTML 手册（图片内嵌）、官网 guide 同步；测试 206。',
     ]),
-    ('0.3.85 – 0.3.86', '输入框修复与版本日志归档', [
+    ('0.3.85 – 0.3.87', '输入框修复、版本日志归档与三模型审计修复', [
         '0.3.85：修复输入长文本时输入框先向下伸长再上移——composer seat 底部锚定、composerTailHeight 与 --dss-composer-tail 冻结自然底部留白；普通/单窗格/聚焦/明暗主题统一覆盖，takeover 单独回退；实测卡片底部坐标固定、顶部随内容上移；测试 207。',
         '0.3.86：将输入框修复作为正式发布包，补充完整版本更新说明与版本迭代日志 VERSION_LOG.md（本文件，覆盖 0.1.0–0.3.86 全部 94 个版本），并同步 GitHub Release、官网、共享资料包与四中心；测试 208。',
+        '0.3.87：依据三模型代码审计汇总修复 removeVertical 丢会话、清空主会话格回填、openSession 异常裸抛、dispose 后异步写入、composer tail 高度、fixed 包含块聚焦坐标、MutationObserver 失锚、picker 空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/MIN_FRACTION、notice 可见性、样式节点引用计数、页面卸载 flush、构建 transform/ORDER 校验与发布配置；测试 238。',
     ]),
 ]
 
@@ -75,16 +76,15 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.86`（2026-12-20），共 %d 个版本。  ' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.87`（2026-12-20），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.3.86）')
+    lines.append('## 当前版本发布说明（v0.3.87）')
     lines.append('')
-    lines.append('- **包含 Debug 修复**：`v0.3.85` 修复输入长文本时输入框先向下伸长、超出底端再上移的问题。根因是 composer seat 顶部对齐且 `--dss-composer-extra` 下一帧才更新；现改为底部锚定（`justify-content: flex-end`）+ `composerTailHeight()` 冻结自然底部留白（`--dss-composer-tail`），内容增长只向上扩展。')
-    lines.append('- **审计范围**：普通分屏窗格、单窗格、聚焦模式、明暗主题共用同一 active-pane seat 规则；takeover 模式显式恢复顶部锚定与零上下 padding。')
-    lines.append('- **实测**：正常界面输入卡片高度 98→178 时底部坐标 715 不变、顶部 617→537；聚焦模式底部 685 不变、顶部同步上移；恢复后回到原基线。')
-    lines.append('- **同时发布**：本文件 `VERSION_LOG.md` 补全历史版本迭代日志；官网 `/version-log/`、共享资料包、GitHub Release 与四中心同步。')
-    lines.append('- **测试**：208 项全部通过；`lib/client.js` md5 保持 `aedb83b3fa9f7fd006ac635a4645cd6c`（与 0.3.85 相同，本版为发布/文档版）。')
+    lines.append('- **三模型审计修复**：修复 `removeVertical` 行数不对称丢会话、清空当前主会话格被回填、`openSession` 异常裸抛并跳过 sync/persist、dispose 后异步写入、composer 底部留白未计入高度、fixed 包含块聚焦坐标错位、同格切会话后 MutationObserver 失锚、V 选择器空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/压缩边界、notice 不可见、样式节点误删、页面卸载未 flush 等。')
+    lines.append('- **构建与发布加固**：build 校验相对 import 的 ORDER 与先后顺序；transform 保护多行模板字符串、多行 export fail-fast、注释/别名/type/多声明导出处理；package 增加 prepublishOnly 并修正 files 清单。')
+    lines.append('- **实测**：`npm test` 238 项全部通过；`lib/client.js` md5 `d12f6b38661d2af5b3517be00c914156`；所有测试在每批修复后重新全量运行。')
+    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、GitHub Release v0.3.87 同步更新。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')
