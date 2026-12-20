@@ -157,29 +157,35 @@ V 只列真实会话：过滤已归档 / 子 agent / `blank` 空白会话；支�
 
 ## 安装
 
-### 通过 DSH 插件市场安装（推荐）
+### 从 npm 安装（已发布，推荐）
+
+npm 包已发布为 **`dsh-session-split@0.3.87`**。在任意 DSH 主机执行：
+
+```sh
+dsh plugin --profile web add dsh-session-split@0.3.87
+```
+
+（`web` 按实际 profile 名替换；刚发布 24 小时内的版本建议显式写版本号。）
+
+### 通过 DSH 插件市场安装
 
 在 DSH 的「插件」页先安装插件市场应用 `dshmarket`（点击「添加插件」，输入 `dshmarket`，安装后启用；部分桌面客户端已内置），然后打开 **Plugin Market / 插件市场** 标签，搜索 **DSH分屏插件** 或 `dsh-session-split`，一键安装。
 
 也可以使用开放插件市场：在「插件 → 实验性插件」中启用「自定义插件索引」，在「发现 → 添加索引源」添加 `https://dshopen.org/index.json`，搜索 **DSH分屏插件** 即可。
 
-本插件已提交至 awesome-dsh-plugin（[PR #24927](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/24927)）和开放插件市场（[issue #1219](https://github.com/polang233/dsh-plugin-index/issues/1219)）；审核合并后可在上述市场直接搜索到。若暂时搜不到，可使用下方预编译 tarball 直接安装。
+本插件已提交至 awesome-dsh-plugin（[PR #24927](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/24927)）和开放插件市场（[issue #1219](https://github.com/polang233/dsh-plugin-index/issues/1219)）；审核合并后可在上述市场直接搜索到。
 
-### 直接安装（预编译 tarball，无需构建）
-
-在任意 DSH 主机执行（`web` 按实际 profile 名替换）：
+### 直接安装（预编译 tarball / GitHub 源码）
 
 ```sh
 dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.87/dsh-session-split-0.3.87.tgz
 ```
 
-也可以使用固定提交从 GitHub 源码安装：
+固定提交从 GitHub 源码安装：
 
 ```sh
 dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961a6cd22c72afe82caec51a7
 ```
-
-npm 包尚未发布；发布后可直接用包名 `dsh-session-split` 安装。
 
 ## 使用
 
