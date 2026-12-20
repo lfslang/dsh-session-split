@@ -196,3 +196,14 @@ test('新手指南与视频素材包完整（14 镜头图文 + 口播 + 字幕�
     assert.ok(guide.includes(section), `新手指南须包含「${section}」`)
   }
 })
+
+
+test('新手指南引用完整的 16 张中文界面标注图且文件存在', () => {
+  const guide = read('GUIDE.zh.md')
+  const refs = [...guide.matchAll(/!\[[^\]]*\]\((docs\/images\/[^)]+)\)/g)].map(m => m[1])
+  assert.ok(refs.length >= 16, '新手指南须引用 >=16 张界面标注图')
+  for (const p of refs) assert.ok(existsSync(path.join(ROOT, p)), `新手指南引用的图片不存在: ${p}`)
+  for (const name of ['overview-zh.png','theme-dark-zh.png','active-focus-zh.png','header-buttons-zh.png','session-picker-zh.png','workspace-picker-zh.png','rename-zh.png','empty-pane-zh.png','status-zh.png','split-menu-zh.png','focus-alert-zh.png','composer-zh.png','focus-mode-zh.png','focus-exit-zh.png','split-add-zh.png','split-merge-zh.png']) {
+    assert.ok(guide.includes(`docs/images/${name}`), `新手指南缺少截图引用: ${name}`)
+  }
+})
