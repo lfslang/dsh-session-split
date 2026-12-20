@@ -157,29 +157,35 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ## Install
 
-### Install from the DSH plugin market (recommended)
+### Install from npm (published, recommended)
+
+The npm package is published as **`dsh-session-split@0.3.87`**. On any DSH host:
+
+```sh
+dsh plugin --profile web add dsh-session-split@0.3.87
+```
+
+(Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
+
+### Install from the DSH plugin market
 
 First install the market app `dshmarket` in DSH (Plugins → Add plugin → enter `dshmarket` → install and enable; some desktop clients ship it built in). Open the **Plugin Market** tab, search for **DSH Split View** or `dsh-session-split`, and click **Install**.
 
 Alternatively use the Open Plugin Market: enable **Custom plugin index** under Plugins → Experimental plugins, add `https://dshopen.org/index.json` under **Discover → Index sources**, and search for **DSH Split View**.
 
-This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/24927)) and the Open Plugin Market ([issue #1219](https://github.com/polang233/dsh-plugin-index/issues/1219)); once reviewed and merged it will be searchable there. If it is not listed yet, install the prebuilt tarball below.
+This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/24927)) and the Open Plugin Market ([issue #1219](https://github.com/polang233/dsh-plugin-index/issues/1219)); once reviewed and merged it will be searchable there.
 
-### Install directly (prebuilt tarball, no build required)
-
-On any DSH host (replace `web` with the actual profile name):
+### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
 dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.87/dsh-session-split-0.3.87.tgz
 ```
 
-Or install from GitHub source pinned to the release commit:
+Or pin the release commit from GitHub:
 
 ```sh
 dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961a6cd22c72afe82caec51a7
 ```
-
-The npm package is not published yet; once published, install by package name `dsh-session-split`.
 
 ## Usage
 
