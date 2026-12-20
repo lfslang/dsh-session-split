@@ -98,6 +98,7 @@ TEMPLATE = """<!doctype html>
     <a href="/docs/README.zh.md">中文 Markdown</a>
     <a href="/docs/README.md">English Markdown</a>
     <a href="/guide/">新手指南</a>
+    <a href="/version-log/">版本日志</a>
   </nav>
 </div></header>
 <main>
@@ -124,6 +125,7 @@ def render_markdown(path: Path, lang: str) -> str:
     text = text.replace("docs/images/", "/images/")
     text = text.replace("](LICENSE)", "](/LICENSE)")
     text = text.replace("](GUIDE.zh.md)", "](/guide/)")
+    text = text.replace("](VERSION_LOG.md)", "](/version-log/)")
     md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", "nl2br"])
     body = md.convert(text)
     # The README title is already shown as the page heading; keep it inside the article.
@@ -148,6 +150,26 @@ def page(lang: str) -> str:
         home_label="首页" if zh else "Home",
         raw="/docs/README.zh.md" if zh else "/docs/README.md",
         raw_label="原始 Markdown" if zh else "Raw Markdown",
+    )
+
+
+def version_log_page() -> str:
+    title = "DSH分屏插件 · 版本迭代日志"
+    desc = "DSH分屏插件 v0.1.0–v0.3.86 全部版本更新内容、迭代主线与发布说明。"
+    body = render_markdown(ROOT / "VERSION_LOG.md", "zh")
+    body = body.replace('href="README.zh.md"', 'href="/"').replace('href="CHANGELOG.md"', 'href="/docs/CHANGELOG.md"')
+    return TEMPLATE.format(
+        lang="zh-CN",
+        title=html.escape(title), desc=html.escape(desc), css=CSS,
+        body=body,
+        home="/",
+        brand="DSH分屏插件",
+        sub="DSH Split View",
+        zh_active="", en_active="",
+        version=PKG["version"],
+        home_label="首页",
+        raw="/docs/VERSION_LOG.md",
+        raw_label="原始 Markdown",
     )
 
 
@@ -176,15 +198,18 @@ def main():
         shutil.rmtree(OUT)
     (OUT / "en").mkdir(parents=True)
     (OUT / "guide").mkdir()
+    (OUT / "version-log").mkdir()
     (OUT / "docs").mkdir()
     (OUT / "images").mkdir()
     (OUT / "index.html").write_text(page("zh"))
     (OUT / "en" / "index.html").write_text(page("en"))
     (OUT / "guide" / "index.html").write_text(guide_page())
+    (OUT / "version-log" / "index.html").write_text(version_log_page())
     shutil.copy2(ROOT / "README.zh.md", OUT / "docs" / "README.zh.md")
     shutil.copy2(ROOT / "README.md", OUT / "docs" / "README.md")
     shutil.copy2(ROOT / "GUIDE.zh.md", OUT / "docs" / "GUIDE.zh.md")
     shutil.copy2(ROOT / "CHANGELOG.md", OUT / "docs" / "CHANGELOG.md")
+    shutil.copy2(ROOT / "VERSION_LOG.md", OUT / "docs" / "VERSION_LOG.md")
     shutil.copy2(ROOT / "LICENSE", OUT / "LICENSE")
     shutil.copy2(ROOT / "icon.svg", OUT / "icon.svg")
     for img in (ROOT / "docs" / "images").glob("*.png"):

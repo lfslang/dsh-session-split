@@ -1,6 +1,6 @@
 # DSH 分屏插件 · 新手操作手册
 
-> 适用于 `dsh-session-split` **v0.3.85**（DSH 0.2.2-rc.5 环境验证）。  
+> 适用于 `dsh-session-split` **v0.3.86**（DSH 0.2.2-rc.5 环境验证）。  
 > 这份手册面向第一次使用插件的新人：从安装、启用，到每个按钮、每种界面状态、拖拽分屏、聚焦模式和常见问题，按实际操作顺序配合界面截图写清楚。  
 > 想快速查参数可以看 [README.zh.md](README.zh.md)；这里是带图的“从零开始学会用”完整教程。
 
@@ -50,7 +50,7 @@ dsh plugin --profile web add dsh-session-split
 # 从源码目录
 dsh plugin --profile web add ./dsh-session-split
 # 或从 tarball
-dsh plugin --profile web add ./dsh-session-split-0.3.85.tgz
+dsh plugin --profile web add ./dsh-session-split-0.3.86.tgz
 ```
 
 ### 方式 C：在插件市场中安装
@@ -74,7 +74,7 @@ dsh plugin --profile web add ./dsh-session-split-0.3.85.tgz
 
 ```sh
 # 升级/重新安装当前目录或新包
-dsh plugin --profile web add ./dsh-session-split-0.3.85.tgz
+dsh plugin --profile web add ./dsh-session-split-0.3.86.tgz
 # 彻底卸载
 dsh plugin --profile web remove dsh-session-split
 ```
@@ -429,6 +429,7 @@ v0.3.79 把 composer seat 改为 `overflow-y: visible`，并给聚焦时宿主�
 
 - 详细参数与行为：[README.zh.md](README.zh.md)
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
+- 版本迭代日志（全部历史版本）：[VERSION_LOG.md](VERSION_LOG.md)
 - 完整截图：`docs/images/`（本手册引用的 16 张中文标注图）
 - 项目源码 / Star / Issue：<https://github.com/lfslang/dsh-session-split>
 - 在线文档：<https://dshsplit.koken.icu:8444/>（中文）/ <https://dshsplit.koken.icu:8444/en/>（English）；本手册网页版：<https://dshsplit.koken.icu:8444/guide/>

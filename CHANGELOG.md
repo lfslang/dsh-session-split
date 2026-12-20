@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.86 — 2026-12-20
+
+- 将 v0.3.85 的 Debug 修复（输入长文本时输入框先向下伸出再上移）作为正式版本发布到 GitHub；本版代码与 v0.3.85 相同（`lib/client.js` md5 `aedb83b3fa9f7fd006ac635a4645cd6c`），重点补充发布说明与文档。
+- 新增 `VERSION_LOG.md` 版本迭代日志：覆盖 v0.1.0–v0.3.86 共 94 个版本，包含当前版本发布说明、迭代主线、版本总览表与逐版本完整更新记录；生成脚本 `tools/build-version-log.py`。
+- README 中英文、官网新增 `/version-log/`、共享资料包 HTML 手册/源代码快照、GitHub Release 同步；新增版本日志完整性测试，测试 208 全绿。
+- 发布说明：本版包含输入框底部锚定修复（普通/单窗格/聚焦/明暗主题/takeover 审计），并完整梳理历史版本更新内容（详见 `VERSION_LOG.md` 与 GitHub Release v0.3.86）。
+
 ## 0.3.85 — 2026-12-20
 
 - 修复输入长文本时输入框先向下伸长、超出底端再上移的违和动画：composer seat 改为底部锚定（`justify-content: flex-end`），新增 `composerTailHeight` 与 `--dss-composer-tail` 底部留白变量，首次记录自然底部留白并冻结；内容增长时只向上扩展、底部基线保持不动；`--dss-composer-extra` 仍在下一帧补足 seat 高度与窗格/会话区让位，但不再引起输入框本身向下位移；takeover 模式显式恢复 `justify-content:flex-start`、清空上下 padding；

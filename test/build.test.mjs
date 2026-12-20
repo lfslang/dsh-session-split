@@ -90,6 +90,7 @@ test('清单字段完整且资源文件存在', () => {
     'README.md',
     'README.zh.md',
     'GUIDE.zh.md',
+    'VERSION_LOG.md',
     'video/script.zh.md',
     'video/voiceover.zh.txt',
     'video/subtitles.zh.srt',
@@ -206,4 +207,16 @@ test('新手指南引用完整的 16 张中文界面标注图且文件存在', (
   for (const name of ['overview-zh.png','theme-dark-zh.png','active-focus-zh.png','header-buttons-zh.png','session-picker-zh.png','workspace-picker-zh.png','rename-zh.png','empty-pane-zh.png','status-zh.png','split-menu-zh.png','focus-alert-zh.png','composer-zh.png','focus-mode-zh.png','focus-exit-zh.png','split-add-zh.png','split-merge-zh.png']) {
     assert.ok(guide.includes(`docs/images/${name}`), `新手指南缺少截图引用: ${name}`)
   }
+})
+
+
+test('版本迭代日志覆盖 CHANGELOG 全部版本并含当前发布说明', () => {
+  const changelog = read('CHANGELOG.md')
+  const versions = [...changelog.matchAll(/^## (\d+\.\d+\.\d+)\s*—/gm)].map(m => m[1])
+  const log = read('VERSION_LOG.md')
+  assert.ok(versions.length >= 90, 'CHANGELOG 须包含全部历史版本')
+  for (const v of versions) assert.ok(log.includes(`### v${v} —`), `VERSION_LOG 缺少版本 v${v}`)
+  assert.ok(log.includes('## 当前版本发布说明（v0.3.86）'), '版本日志须包含当前发布说明')
+  assert.ok(log.includes('composerTailHeight'), '当前发布说明须说明输入框底部锚定修复')
+  assert.ok(log.includes('v0.1.0'), '版本日志须覆盖首版 v0.1.0')
 })

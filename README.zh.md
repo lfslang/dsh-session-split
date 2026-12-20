@@ -1,8 +1,8 @@
 # DSH分屏插件（DSH Split View）
 
-[English](README.md) | 中文 | [新手上手指南](GUIDE.zh.md)
+[English](README.md) | 中文 | [新手指南](GUIDE.zh.md) | [版本迭代日志](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-207%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-208%20passed-brightgreen)
 
 **DSH 多任务状态下的注意力管理与任务监控插件**：把多个会话同屏并排，共用一个输入框，并用两套灰/白或灰/黑配色、整格浮起、白色边框与可调余晖，把「当前激活焦点」和「后台任务状态」同时放在余光里。
 
