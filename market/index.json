@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "title": { "en": "DSH Split View", "zh": "DSH分屏插件" },
+  "description": {
+    "en": "Plugin index for DSH Split View.",
+    "zh": "DSH分屏插件发布的插件索引。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-session-split",
+      "title": { "en": "DSH Split View", "zh": "DSH分屏插件" },
+      "description": "View multiple DSH sessions side by side with one shared prompt box.",
+      "author": "lfslang",
+      "homepage": "https://github.com/lfslang/dsh-session-split#readme",
+      "repository": { "url": "https://github.com/lfslang/dsh-session-split" },
+      "versions": [
+        {
+          "version": "0.3.87",
+          "publishTimestamp": 1797764548,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/lfslang/dsh-session-split",
+            "commit": "eb04db01f05f93a961a6cd22c72afe82caec51a7"
+          },
+          "engines": { "dsh": ">=0.2.2-rc.5 <0.3.0" }
+        }
+      ]
+    }
+  ]
+}
