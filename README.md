@@ -157,21 +157,29 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ## Install
 
-After publishing to npm, use the DSH plugin command (no manual edits to profile `package.json`/`cordis.patch.yml`):
+### Install from the DSH plugin market (recommended)
+
+First install the market app `dshmarket` in DSH (Plugins → Add plugin → enter `dshmarket` → install and enable; some desktop clients ship it built in). Open the **Plugin Market** tab, search for **DSH Split View** or `dsh-session-split`, and click **Install**.
+
+Alternatively use the Open Plugin Market: enable **Custom plugin index** under Plugins → Experimental plugins, add `https://dshopen.org/index.json` under **Discover → Index sources**, and search for **DSH Split View**.
+
+This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/24927)) and the Open Plugin Market ([issue #1219](https://github.com/polang233/dsh-plugin-index/issues/1219)); once reviewed and merged it will be searchable there. If it is not listed yet, install the prebuilt tarball below.
+
+### Install directly (prebuilt tarball, no build required)
+
+On any DSH host (replace `web` with the actual profile name):
 
 ```sh
-dsh plugin --profile web add dsh-session-split
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.87/dsh-session-split-0.3.87.tgz
 ```
 
-Before npm publication, install from a source directory or tarball:
+Or install from GitHub source pinned to the release commit:
 
 ```sh
-dsh plugin --profile web add ./dsh-session-split
-# or
-dsh plugin --profile web add ./dsh-session-split-0.3.82.tgz
+dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961a6cd22c72afe82caec51a7
 ```
 
-In the plugin market: open Plugins → Experimental plugins → enable **Custom plugin index** → add this plugin’s index URL under Discover → search “DSH分屏插件 / DSH Split View” and install.
+The npm package is not published yet; once published, install by package name `dsh-session-split`.
 
 ## Usage
 
