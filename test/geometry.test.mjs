@@ -1,7 +1,7 @@
 // Task 1b：几何与拖动纯函数测试。规则来源：.workflow/task-1b-brief.md（数值原文照抄）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clamp, boundaries, columnWidths, cellHeights, verticalMinMax, horizontalMinMax, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from '../src/geometry.mjs'
+import { clamp, boundaries, columnWidths, cellHeights, verticalMinMax, horizontalMinMax, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from '../src/geometry.mjs'
 
 test('clamp', () => {
   assert.equal(clamp(0.5, 0.2, 0.8), 0.5)
@@ -303,6 +303,15 @@ test('composerExtraHeight：内容超出基准输入高度时才向上扩展（c
   assert.equal(composerExtraHeight(NaN, 140), 0)
   assert.equal(composerExtraHeight(180, undefined), 0)
   assert.equal(composerExtraHeight(null, 140), 0)
+})
+
+test('composerTailHeight：底部留白按首个内容高度冻结，避免内容增长时先向下再上移', () => {
+  assert.equal(composerTailHeight(140, 128), 12)
+  assert.equal(composerTailHeight(140, 140), 0)
+  assert.equal(composerTailHeight(140, 160), 0)
+  assert.equal(composerTailHeight(NaN, 128), 0)
+  assert.equal(composerTailHeight(140, undefined), 0)
+  assert.equal(composerTailHeight(140, null), 0)
 })
 
 

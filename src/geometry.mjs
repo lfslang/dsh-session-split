@@ -139,6 +139,16 @@ export function composerExtraHeight(contentHeight, baseline) {
   return Math.max(0, Math.ceil(content - base))
 }
 
+// 输入区底部留白：首个内容高度相对基准高度的差值，用于把 composer 底部固定在既有基线，
+// 内容增长时由 seat 底部锚定（justify-content:flex-end）直接向上扩展，不会先向下伸出画面。
+export function composerTailHeight(clampedHeight, contentHeight) {
+  if (clampedHeight === null || clampedHeight === undefined || contentHeight === null || contentHeight === undefined) return 0
+  const base = typeof clampedHeight === 'number' ? clampedHeight : Number(clampedHeight)
+  const content = typeof contentHeight === 'number' ? contentHeight : Number(contentHeight)
+  if (!Number.isFinite(base) || !Number.isFinite(content)) return 0
+  return Math.max(0, base - content)
+}
+
 
 // 聚焦模式目标矩形：以浏览器可视区域为基准，四边各留 margin（默认 30px）。
 // 宽高不为负；非法宽高按 0 处理，非法 margin 回退 30。

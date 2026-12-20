@@ -1,7 +1,7 @@
 // session-split 客户端 UI：动态分割布局、拖动分割线/控制点、格头与会话选择器、共用输入框测量。
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
 import { MAX_VERTICAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
-import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from './geometry.mjs'
+import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from './geometry.mjs'
 import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions } from './picker.mjs'
 
 const dssEl = React.createElement
@@ -37,6 +37,7 @@ export const UI_CSS = `
 .dss-root {
   --dss-composer-headroom: 10px;
   --dss-composer-extra: 0px;
+  --dss-composer-tail: 12px;
   --dss-focus-float-rim: inset 0 0 0 1px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --dss-focus-float-shadow: 0 0 0 1px rgba(15, 23, 42, 0.10), 0 24px 56px rgba(15, 23, 42, 0.40), 0 10px 24px rgba(15, 23, 42, 0.26);
   height: 100%;
@@ -936,7 +937,9 @@ body[data-ds-dark-theme] .dss-active-halo {
   width: var(--dss-band-width, 100%);
   bottom: var(--dss-band-bottom, 0px);
   height: calc(var(--dss-composer-h, 140px) + var(--dss-composer-headroom, 10px) + var(--dss-composer-extra, 0px));
+  justify-content: flex-end;
   padding-top: var(--dss-composer-headroom, 10px);
+  padding-bottom: var(--dss-composer-tail, 12px);
   overflow-y: visible;
   overscroll-behavior: contain;
   z-index: 40;
@@ -977,6 +980,8 @@ body.dss-focus-active [role="tooltip"] {
   height: auto;
   max-height: none;
   padding-top: 0;
+  padding-bottom: 0;
+  justify-content: flex-start;
   overflow-y: visible;
 }
 .dss-root[data-takeover="true"][data-dock="top"] .dss-pane[data-active="true"] [data-composer-seat] {
@@ -1680,6 +1685,9 @@ export function SessionSplitRoot(props) {
     let lastSeat = null
     let lastTakeover = false
     let lastComposerContent = null
+    let tailSeat = null
+    let tailContent = null
+    let tailHeight = 12
     const composerContentOf = (seat) => {
       if (!seat) return null
       try {
@@ -1729,20 +1737,32 @@ export function SessionSplitRoot(props) {
           root.setAttribute('data-takeover', 'true')
           root.setAttribute('data-dock', dockTop ? 'top' : 'bottom')
           root.style.setProperty('--dss-composer-extra', '0px')
+          root.style.setProperty('--dss-composer-tail', '0px')
+          tailSeat = null
+          tailContent = null
           try { syncTargets() } catch {}
         } else {
           root.removeAttribute('data-takeover')
           root.removeAttribute('data-dock')
           let extra = 0
+          let contentHeight = null
           if (probe.content && typeof probe.content.getBoundingClientRect === 'function') {
             try {
-              const contentHeight = probe.content.getBoundingClientRect().height
+              contentHeight = probe.content.getBoundingClientRect().height
               extra = composerExtraHeight(contentHeight, clamped)
             } catch {
               extra = 0
             }
           }
+          // 首次看到某个 seat/content 时，记录其自然底部留白；内容后续增长/收缩时
+          // 保持该留白不变（配合 seat 的 flex-end 底部锚定，只向上扩展、底部不动）。
+          if (tailSeat !== probe.seat || tailContent !== probe.content) {
+            tailSeat = probe.seat
+            tailContent = probe.content
+            tailHeight = contentHeight === null ? 12 : composerTailHeight(clamped, contentHeight)
+          }
           root.style.setProperty('--dss-composer-extra', extra + 'px')
+          root.style.setProperty('--dss-composer-tail', tailHeight + 'px')
           try { syncTargets() } catch {}
         }
       } catch {

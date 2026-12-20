@@ -185,6 +185,21 @@ test('构建产物包含 Task 4 全部静态标记且仅 require react', () => {
     /\.dss-root\s*\{[^}]*--dss-composer-extra:\s*0px/,
     '.dss-root 须定义动态输入区余量变量 --dss-composer-extra: 0px',
   )
+  assert.match(
+    out,
+    /\.dss-root\s*\{[^}]*--dss-composer-tail:\s*12px/,
+    '.dss-root 须定义输入区底部留白变量 --dss-composer-tail: 12px，保持既有底部基线',
+  )
+  assert.match(
+    out,
+    /\.dss-pane\[data-active="true"\]\s+\[data-composer-seat\]\s*\{[^}]*justify-content:\s*flex-end[^}]*padding-bottom:\s*var\(--dss-composer-tail,\s*12px\)/s,
+    'composer seat 须底部锚定并保留下方留白，内容增长时只向上扩展',
+  )
+  assert.match(
+    out,
+    /\.dss-root\[data-takeover="true"\]\s+\.dss-pane\[data-active="true"\]\s+\[data-composer-seat\]\s*\{[^}]*height:\s*auto[^}]*padding-top:\s*0[^}]*justify-content:\s*flex-start[^}]*padding-bottom:\s*0|height:\s*auto[^}]*padding-top:\s*0[^}]*padding-bottom:\s*0[^}]*justify-content:\s*flex-start/s,
+    'takeover 输入区须保持全量高度、清除顶部/底部留白并恢复顶部锚定',
+  )
   assert.doesNotMatch(
     out,
     /:not\(\[data-takeover="true"\]\)\s*\.dss-space/,
