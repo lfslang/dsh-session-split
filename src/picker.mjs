@@ -163,7 +163,7 @@ export function sortSessionOptions(options, sort, context) {
     indexed.sort((a, b) => {
       const la = a.option && a.option.label !== undefined && a.option.label !== null ? String(a.option.label) : ''
       const lb = b.option && b.option.label !== undefined && b.option.label !== null ? String(b.option.label) : ''
-      const cmp = la.localeCompare(lb, undefined, { numeric: true, sensitivity: 'base' })
+      const cmp = la.localeCompare(lb, 'en', { numeric: true, sensitivity: 'base' })
       if (cmp !== 0) return cmp
       return a.index - b.index
     })

@@ -26,9 +26,7 @@
           "version": "0.3.87",
           "publishTimestamp": 1797764548,
           "source": {
-            "type": "git",
-            "url": "https://github.com/lfslang/dsh-session-split",
-            "commit": "417a7dc15fa1c98abbb135932fc4a987673cbd2a"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.2-rc.5 <0.3.0"
