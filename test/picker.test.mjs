@@ -14,6 +14,12 @@ import {
   pickerEntries,
   sortSessionOptions,
   sessionDisplayTitle,
+  paneHistoryNext,
+  paneHistoryBack,
+  paneHistoryForward,
+  paneHistoryPick,
+  paneHistoryMove,
+  PANE_HISTORY_LIMIT,
 } from '../src/picker.mjs'
 
 const OPTIONS = [
@@ -306,4 +312,65 @@ test('sessionDisplayTitle：非 blank 会话沿用 displayTitle/title/fallback',
   assert.equal(sessionDisplayTitle(undefined, items, '新建会话', 'sid-x'), 'sid-x')
   // 工作区 title 为空字符串时回退 blankLabel
   assert.equal(sessionDisplayTitle({ blank: true, cwd: '/home/liufs' }, [{ workspaceId: 'w1', title: '', path: '/home/liufs' }], '新建会话', 'sid-x'), '新建会话')
+})
+
+test('paneHistoryNext 记录旧会话、清空前进栈并封顶步数', () => {
+  let h = { back: [], forward: [] }
+  h = paneHistoryNext(h, 'a', 'b')
+  h = paneHistoryNext(h, 'b', 'c')
+  assert.deepEqual(h.back, ['a', 'b'])
+  assert.deepEqual(h.forward, [])
+  const same = paneHistoryNext(h, 'c', 'c')
+  assert.equal(same, h, '无变化须返回原引用')
+  for (let i = 0; i < PANE_HISTORY_LIMIT + 5; i += 1) h = paneHistoryNext(h, 'x' + i, 'y' + i)
+  assert.equal(h.back.length, PANE_HISTORY_LIMIT, '回退栈须封顶')
+  assert.ok(!h.back.includes('a'), '最旧步须被丢弃')
+})
+
+test('paneHistoryBack/Forward 双向导航并跳过不可用会话', () => {
+  const valid = new Set(['a', 'b', 'c'])
+  const ok = id => valid.has(id)
+  let h = { back: [], forward: [] }
+  h = paneHistoryNext(h, 'a', 'b')
+  h = paneHistoryNext(h, 'b', 'c')
+  const r1 = paneHistoryBack(h, 'c', ok)
+  assert.equal(r1.id, 'b')
+  assert.deepEqual(r1.hist.back, ['a'])
+  assert.deepEqual(r1.hist.forward, ['c'])
+  const r2 = paneHistoryBack(r1.hist, 'b', ok)
+  assert.equal(r2.id, 'a')
+  const r3 = paneHistoryBack(r2.hist, 'a', ok)
+  assert.equal(r3.id, null, '无步可退须返回 null')
+  const f1 = paneHistoryForward(r1.hist, 'b', ok)
+  assert.equal(f1.id, 'c')
+  const f2 = paneHistoryForward(f1.hist, 'c', ok)
+  assert.equal(f2.id, null)
+  const h2 = { back: ['gone', 'a'], forward: [] }
+  const r4 = paneHistoryBack(h2, 'b', ok)
+  assert.equal(r4.id, 'a', '已归档/删除的会话须被跳过')
+})
+
+test('paneHistoryPick 报告被其它窗格占用的会话，再次选择时跳过', () => {
+  const valid = new Set(['a', 'b', 'c'])
+  const ok = id => valid.has(id)
+  const inOther = id => id === 'b'
+  let h = { back: [], forward: [] }
+  h = paneHistoryNext(h, 'a', 'b')
+  h = paneHistoryNext(h, 'b', 'c')
+  const blocked = new Set()
+  const p1 = paneHistoryPick(h, 'back', 'c', { blocked, isValid: ok, inOtherPane: inOther })
+  assert.equal(p1.id, null)
+  assert.equal(p1.blockedId, 'b')
+  blocked.add('b')
+  const p2 = paneHistoryPick(h, 'back', 'c', { blocked, isValid: ok, inOtherPane: inOther })
+  assert.equal(p2.id, 'a')
+  assert.equal(p2.blockedId, null)
+})
+
+test('paneHistoryMove 移除目标步并把当前会话压入对侧栈', () => {
+  const h = { back: ['a', 'b'], forward: [] }
+  const m = paneHistoryMove(h, 'back', 'b', 'c')
+  assert.deepEqual(m.back, ['a'])
+  assert.deepEqual(m.forward, ['c'])
+  assert.equal(paneHistoryMove(h, 'forward', 'x', 'c'), h, '无该步须返回原引用')
 })

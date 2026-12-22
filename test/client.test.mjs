@@ -144,7 +144,7 @@ test('构建产物包含 Task 4 全部静态标记且仅 require react', () => {
     'styleMinimal',
     'var(--dsw-elevation-soft)',
     'color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-base))',
-    'padding-right: 96px',
+    'var(--dss-split-space',
     'shouldDockTop',
     'setInputHeight',
     'inputHeight',
@@ -800,12 +800,13 @@ test('选择器按钮左置与子 agent 会话过滤静态断言', () => {
     assert.ok(!block.includes('dss-pending'), `${name} headerChildren 不得再含 dss-pending`)
   }
 
-  // 2) 最右列最上格仍为右上角浮动分屏按钮保留 padding-right: 96px
+  // 2) 最右列最上格按实测工具栏宽度（--dss-split-space）动态避让浮动分屏按钮
   assert.match(
     out,
-    /\.dss-column:last-child\s*>\s*\.dss-pane:first-of-type\s+\.dss-pane-header\s*\{\s*padding-right:\s*96px;?\s*\}/,
-    '最右列最上格须保留 padding-right: 96px 避让浮动分屏按钮',
+    /\.dss-pane-header-edge\s*\{\s*padding-right:\s*calc\(var\(--dss-split-space,\s*96px\)\s*\+\s*10px\);\s*\}/,
+    '最右列最上格须以 calc(var(--dss-split-space, 96px) + 10px) 动态避让浮动分屏按钮',
   )
+  assert.ok(src.includes('dss-pane-header-edge'), '最右列最上格标题栏须挂 edge 类')
 
   // 3) 标题仍可省略号截断，picker 按钮 aria 属性不变
   assert.match(out, /\.dss-title\s*\{[^}]*flex:\s*0 1 auto[^}]*min-width:\s*0/, '.dss-title 须保留 flex: 0 1 auto; min-width: 0')
@@ -1738,4 +1739,36 @@ test('新增列同步压缩既有列：右侧新列 + 既有列按 fraction 同�
   assert.match(src, /const to = \[\.\.\.current\.map\(v => v \* fraction\), fraction\]/, '新增列动画终点须按 fraction 压缩既有列并追加新边界')
   assert.match(src, /addVertical\(fraction\)[\s\S]{0,120}startVerticalAnimation\(from, to, 'none'\)/, '提交新列后须启动压缩动画')
   assert.match(src, /if \(verticalAnim\) return/, '新增列动画期间须避免重复拖动')
+})
+
+test('窗格历史导航按钮：标题栏右侧左右箭头、无步禁用、中英词条齐全', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(src.includes('dss-hist-btn'), '标题栏须有历史导航按钮')
+  assert.ok(src.includes("dssLabel(t, 'histBack')"), '回退按钮须用 histBack 文案')
+  assert.ok(src.includes("dssLabel(t, 'histForward')"), '前进按钮须用 histForward 文案')
+  assert.ok(src.includes('paneHistoryPick') && src.includes('paneHistoryMove'), '须接历史导航纯函数')
+  assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-left:\s*auto;/, '历史导航须靠标题栏右端对齐')
+  assert.match(src, /disabled: !hist\.back\.some/, '无步时回退按钮须禁用')
+  assert.match(src, /disabled: !hist\.forward\.some/, '无步时前进按钮须禁用')
+  assert.ok(LOCALES.zh.histBack && LOCALES.en.histBack, 'zh/en 须有 histBack')
+  assert.ok(LOCALES.zh.histForward && LOCALES.en.histForward, 'zh/en 须有 histForward')
+})
+
+test('工具栏宽度实测写入 --dss-split-space 供最右列标题栏动态避让', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(src.includes('--dss-split-space'), '须写入 --dss-split-space 变量')
+  assert.ok(src.includes('ResizeObserver'), '须观测工具栏尺寸变化')
+  assert.ok(src.includes('dss-toolbar'), '须引用工具栏节点')
+})
+
+test('历史导航：被其它窗格占用的会话提示加红框闪三下，再点跳过', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  assert.ok(src.includes('paneHistoryPick') && src.includes('paneHistoryMove'), '须用 pick/move 纯函数处理占用与跳过')
+  assert.ok(src.includes('dss-pane-flash'), '须有红框闪动类')
+  assert.match(out, /@keyframes dss-pane-flash/, '须有红框闪动 keyframes')
+  assert.match(out, /dss-pane-flash 0\.8s ease-in-out 3/, '红框须闪动三下')
+  assert.ok(LOCALES.zh.histInOtherPane && LOCALES.en.histInOtherPane, 'zh/en 须有占用提示词条')
+  assert.ok(src.includes('histInOtherPane'), 'UI 须消费占用提示词条')
+  assert.ok(/notify\(/.test(src), '须调用控制器 notify 显示提示')
 })

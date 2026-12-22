@@ -225,3 +225,78 @@ export function sessionDisplayTitle(info, workspaceItems, blankLabel, fallback) 
     : (typeof info.title === 'string' && info.title !== '' ? info.title : '')
   return title !== '' ? title : fallback
 }
+
+// 窗格历史导航：回退/前进栈只记会话 id、不 retain 引用（每步仅几十字节），
+// 导航时由控制器按需重新 retain，开销极小，因此可保存多步历史。
+export const PANE_HISTORY_LIMIT = 12
+
+export function paneHistoryNext(hist, prevId, nextId) {
+  if (prevId === nextId) return hist
+  const back = prevId ? [...(hist.back || []), prevId] : (hist.back || [])
+  const trimmed = back.length > PANE_HISTORY_LIMIT ? back.slice(back.length - PANE_HISTORY_LIMIT) : back
+  return { back: trimmed, forward: [] }
+}
+
+export function paneHistoryBack(hist, currentId, isValid) {
+  const back = hist.back || []
+  for (let i = back.length - 1; i >= 0; i -= 1) {
+    const id = back[i]
+    if (id === currentId) continue
+    if (isValid && !isValid(id)) continue
+    const nextBack = back.slice()
+    nextBack.splice(i, 1)
+    const forward = currentId ? [currentId, ...(hist.forward || [])] : (hist.forward || [])
+    return { id, hist: { back: nextBack, forward } }
+  }
+  return { id: null, hist }
+}
+
+export function paneHistoryForward(hist, currentId, isValid) {
+  const forward = hist.forward || []
+  for (let i = 0; i < forward.length; i += 1) {
+    const id = forward[i]
+    if (id === currentId) continue
+    if (isValid && !isValid(id)) continue
+    const nextForward = forward.slice()
+    nextForward.splice(i, 1)
+    const back = currentId ? [...(hist.back || []), currentId] : (hist.back || [])
+    return { id, hist: { back, forward: nextForward } }
+  }
+  return { id: null, hist }
+}
+
+// 历史导航选择：从栈顶跳过无效与“本轮已报告占用”的步，返回可导航 id 或被占用 id。
+export function paneHistoryPick(hist, dir, currentId, opts) {
+  const { blocked = null, isValid = null, inOtherPane = null } = opts || {}
+  const stack = dir === 'back' ? (hist.back || []) : (hist.forward || [])
+  const order = dir === 'back' ? [...stack].reverse() : [...stack]
+  for (const id of order) {
+    if (id === currentId) continue
+    if (blocked && blocked.has(id)) continue
+    if (isValid && !isValid(id)) continue
+    if (inOtherPane && inOtherPane(id)) return { id: null, blockedId: id }
+    return { id, blockedId: null }
+  }
+  return { id: null, blockedId: null }
+}
+
+// 历史导航执行：从指定栈移除 id，并把 currentId 压入对侧栈。
+export function paneHistoryMove(hist, dir, id, currentId) {
+  if (!id) return hist
+  const back = (hist.back || []).slice()
+  const forward = (hist.forward || []).slice()
+  if (dir === 'back') {
+    const i = back.indexOf(id)
+    if (i < 0) return hist
+    back.splice(i, 1)
+  } else {
+    const j = forward.indexOf(id)
+    if (j < 0) return hist
+    forward.splice(j, 1)
+  }
+  if (currentId) {
+    if (dir === 'back') forward.push(currentId)
+    else back.push(currentId)
+  }
+  return { back, forward }
+}

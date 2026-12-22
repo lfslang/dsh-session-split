@@ -541,6 +541,12 @@ export function createController(deps) {
     commit()
   }
 
+  function notify(message) {
+    if (disposed) return
+    notice = typeof message === 'string' && message !== '' ? String(message) : ''
+    commit()
+  }
+
   function enable() {
     if (disposed || state.enabled) return
     state = core.setEnabled(state, true)
@@ -657,6 +663,7 @@ export function createController(deps) {
     actions: {
       addVertical,
       dismissNotice,
+      notify,
       moveVertical,
       removeVertical,
       addHorizontal,

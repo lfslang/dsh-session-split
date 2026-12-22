@@ -1271,3 +1271,19 @@ test('合并竖线关闭非当前主会话列时不重复切换宿主主会话',
   assert.equal(w.byId.a.retainedBy.mainView, 1)
   assert.equal(w.byId.x.retainedBy.mainView, 0)
 })
+
+test('notify 写入 notice 并按 TTL 自动清除', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  try {
+    const w = makeWorld({ narrow: false, current: 's1' })
+    w.controller.start()
+    w.actions.notify('该会话已在其它窗格')
+    assert.equal(w.snap().notice, '该会话已在其它窗格')
+    mock.timers.tick(NOTICE_TTL_MS - 1)
+    assert.equal(w.snap().notice, '该会话已在其它窗格')
+    mock.timers.tick(1)
+    assert.equal(w.snap().notice, '')
+  } finally {
+    mock.timers.reset()
+  }
+})

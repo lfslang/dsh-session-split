@@ -2,7 +2,7 @@
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
 import { MAX_VERTICAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
 import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
-import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle } from './picker.mjs'
+import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle, paneHistoryNext, paneHistoryPick, paneHistoryMove } from './picker.mjs'
 
 const dssEl = React.createElement
 const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
@@ -310,8 +310,26 @@ export const UI_CSS = `
   pointer-events: none;
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0));
 }
-.dss-column:last-child > .dss-pane:first-of-type .dss-pane-header {
-  padding-right: 96px;
+.dss-pane-header-edge {
+  padding-right: calc(var(--dss-split-space, 96px) + 10px);
+}
+.dss-pane[data-flash="true"] {
+  animation: dss-pane-flash 0.8s ease-in-out 3;
+}
+@keyframes dss-pane-flash {
+  0%, 100% { box-shadow: none; }
+  50% { box-shadow: 0 0 0 3px #e60012, 0 0 14px 2px rgba(230, 0, 18, 0.5); }
+}
+.dss-hist-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+}
+.dss-picker-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 @media (max-width: 1023px) {
   /* 窄屏左上角会话树按钮会覆盖标题栏起始位置：所有标题和 ▾ 统一右移 30px 避开占位。 */
@@ -397,6 +415,10 @@ export const UI_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .dss-status {
     animation: none;
+  }
+  .dss-pane[data-flash="true"] {
+    animation: none;
+    box-shadow: 0 0 0 3px #e60012;
   }
   .dss-root[data-header-style] .dss-pane .dss-pane-header[data-status][data-status] {
     animation: none;
@@ -1324,6 +1346,7 @@ export function SessionSplitRoot(props) {
     setStrongFocus,
     setHaloLevel,
     dismissNotice,
+    notify,
     disable,
     renderSlot,
     SessionProvider,
@@ -1347,6 +1370,116 @@ export function SessionSplitRoot(props) {
   const archivedSessionIds = useWorkspaces(s => s.archivedSessionIds)
   const workspaceItems = useWorkspaces(s => s.items)
   const statusMap = useSessionStatus(snapshot => snapshot)
+  // 窗格历史导航状态：回退/前进栈只记会话 id（不 retain 引用），开销极小，可保存多步。
+  const paneHistRef = React.useRef(new Map())
+  const prevCellMapRef = React.useRef(new Map())
+  const skipHistRef = React.useRef(false)
+  const [histTick, setHistTick] = React.useState(0)
+  const [flashPane, setFlashPane] = React.useState(null)
+  const flashTimerRef = React.useRef(null)
+  const histBlockedRef = React.useRef(new Map())
+  const toolbarRef = React.useRef(null)
+  const archivedSet = React.useMemo(() => new Set(Array.isArray(archivedSessionIds) ? archivedSessionIds : []), [archivedSessionIds])
+  const histIsValid = React.useCallback((id) => typeof id === 'string' && id !== ''
+    && Object.prototype.hasOwnProperty.call(byIdState, id)
+    && !archivedSet.has(id), [byIdState, archivedSet])
+
+  // 格会话变化（任意来源：选择器/工作区新建/左栏联动/重置）时记录旧会话到该格历史。
+  React.useEffect(() => {
+    const next = new Map()
+    for (let col = 0; col < columnsState.length; col += 1) {
+      const sessions = columnsState[col] && Array.isArray(columnsState[col].sessions) ? columnsState[col].sessions : []
+      for (let row = 0; row < sessions.length; row += 1) next.set(col + ':' + row, sessions[row] ?? null)
+    }
+    let recorded = false
+    if (!skipHistRef.current) {
+      for (const [key, sid] of next) {
+        const prev = prevCellMapRef.current.get(key)
+        if (prev === undefined || prev === sid) continue
+        const h = paneHistRef.current.get(key) || { back: [], forward: [] }
+        const nh = paneHistoryNext(h, prev, sid)
+        if (nh !== h) {
+          paneHistRef.current.set(key, nh)
+          recorded = true
+        }
+      }
+    }
+    skipHistRef.current = false
+    prevCellMapRef.current = next
+    if (recorded) {
+      histBlockedRef.current.clear()
+      setHistTick(v => v + 1)
+    }
+  }, [columnsState])
+
+  // 实测右上角浮动分屏按钮宽度，写入 --dss-split-space，供最右列标题栏动态避让。
+  React.useLayoutEffect(() => {
+    const node = toolbarRef.current
+    if (!node || typeof ResizeObserver !== 'function') return undefined
+    const root = rootRef.current
+    const apply = () => {
+      if (root && typeof root.style.setProperty === 'function') {
+        root.style.setProperty('--dss-split-space', node.offsetWidth + 'px')
+      }
+    }
+    apply()
+    const ro = new ResizeObserver(apply)
+    ro.observe(node)
+    return () => ro.disconnect()
+  }, [])
+
+  const currentCellId = (col, row) => {
+    const column = columnsState[col]
+    return column && Array.isArray(column.sessions) ? (column.sessions[row] ?? null) : null
+  }
+  const findCellOf = (id) => {
+    for (let c = 0; c < columnsState.length; c += 1) {
+      const sessions = columnsState[c] && Array.isArray(columnsState[c].sessions) ? columnsState[c].sessions : []
+      for (let r = 0; r < sessions.length; r += 1) if (sessions[r] === id) return { col: c, row: r }
+    }
+    return null
+  }
+  const inOtherPane = (col, row, id) => {
+    const cell = findCellOf(id)
+    return !!cell && !(cell.col === col && cell.row === row)
+  }
+  const triggerFlash = (col, row) => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    setFlashPane(null)
+    flashTimerRef.current = setTimeout(() => {
+      flashTimerRef.current = null
+      setFlashPane({ col, row })
+    }, 30)
+  }
+  React.useEffect(() => () => {
+    if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+  }, [])
+  const histGo = (col, row, dir) => {
+    const key = col + ':' + row
+    const h = paneHistRef.current.get(key) || { back: [], forward: [] }
+    const cur = currentCellId(col, row)
+    if (!histBlockedRef.current.has(key)) histBlockedRef.current.set(key, { back: new Set(), forward: new Set() })
+    const blocked = histBlockedRef.current.get(key)[dir]
+    const pick = paneHistoryPick(h, dir, cur, {
+      blocked,
+      isValid: histIsValid,
+      inOtherPane: (id) => inOtherPane(col, row, id),
+    })
+    if (pick.blockedId) {
+      blocked.add(pick.blockedId)
+      const cell = findCellOf(pick.blockedId)
+      if (cell) triggerFlash(cell.col, cell.row)
+      if (typeof notify === 'function') notify(dssLabel(t, 'histInOtherPane'))
+      setHistTick(v => v + 1)
+      return
+    }
+    if (!pick.id) return
+    paneHistRef.current.set(key, paneHistoryMove(h, dir, pick.id, cur))
+    histBlockedRef.current.delete(key)
+    skipHistRef.current = true
+    if (typeof setCellSession === 'function') setCellSession(col, row, pick.id)
+    setHistTick(v => v + 1)
+  }
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [picker, setPicker] = React.useState(null)
   const [wsPicker, setWsPicker] = React.useState(null)
@@ -2746,6 +2879,8 @@ export function SessionSplitRoot(props) {
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)
     const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
+    const hist = paneHistRef.current.get(col + ':' + row) || { back: [], forward: [] }
+    const histBlocked = histBlockedRef.current.get(col + ':' + row) || { back: new Set(), forward: new Set() }
     const headerChildren = [
       dssEl('button', {
         key: 'focus-btn',
@@ -2862,8 +2997,67 @@ export function SessionSplitRoot(props) {
         className: 'dss-title',
         title,
       }, dssEl('span', { key: 'title', className: 'dss-title-text' }, title)),
+      dssEl('div', { key: 'hist-nav', className: 'dss-hist-nav' }, [
+        dssEl('button', {
+          key: 'hist-back',
+          type: 'button',
+          className: 'dss-picker-btn dss-hist-btn',
+          'aria-label': dssLabel(t, 'histBack'),
+          title: dssLabel(t, 'histBack'),
+          disabled: !hist.back.some(id => id !== sid && histIsValid(id) && !histBlocked.back.has(id)),
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            histGo(col, row, 'back')
+          },
+        }, dssEl('svg', {
+          key: 'hist-back-icon',
+          className: 'dss-picker-icon',
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', {
+          key: 'chev-left',
+          d: 'M15 5l-7 7 7 7',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2.4,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }))),
+        dssEl('button', {
+          key: 'hist-forward',
+          type: 'button',
+          className: 'dss-picker-btn dss-hist-btn',
+          'aria-label': dssLabel(t, 'histForward'),
+          title: dssLabel(t, 'histForward'),
+          disabled: !hist.forward.some(id => id !== sid && histIsValid(id) && !histBlocked.forward.has(id)),
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            histGo(col, row, 'forward')
+          },
+        }, dssEl('svg', {
+          key: 'hist-forward-icon',
+          className: 'dss-picker-icon',
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', {
+          key: 'chev-right',
+          d: 'M9 5l7 7-7 7',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2.4,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }))),
+      ]),
     ]
-    const header = dssEl('div', { key: 'header', className: 'dss-pane-header', 'data-status': statusKind || undefined }, headerChildren)
+    const isRightTop = col === columnsState.length - 1 && row === 0
+    const header = dssEl('div', { key: 'header', className: 'dss-pane-header' + (isRightTop ? ' dss-pane-header-edge' : ''), 'data-status': statusKind || undefined }, headerChildren)
     const pickerNode = pickerOpen ? renderPicker(col, row, sid) : null
     const wsPickerNode = wsPickerOpen ? renderWorkspacePicker(col, row) : null
     const renameOpen = !!(renameTarget && renameTarget.col === col && renameTarget.row === row && renameTarget.sid === sid)
@@ -2906,6 +3100,10 @@ export function SessionSplitRoot(props) {
     return dssEl('div', {
       key: sid ? 'pane-' + sid : 'pane-empty-' + col + '-' + row,
       className: 'dss-pane',
+      'data-flash': flashPane && flashPane.col === col && flashPane.row === row ? 'true' : undefined,
+      onAnimationEnd: (event) => {
+        if (event && event.animationName && String(event.animationName).includes('dss-pane-flash')) setFlashPane(null)
+      },
       'data-active': isActive ? 'true' : undefined,
       'data-focused': focused ? 'true' : undefined,
       'data-col': col,
@@ -3158,7 +3356,7 @@ export function SessionSplitRoot(props) {
       dssEl('span', { key: 'height-value', className: 'dss-menu-value' }, inputHeight + 'px')),
     ]))
   }
-  const toolbar = dssEl('div', { className: 'dss-toolbar' }, toolbarChildren)
+  const toolbar = dssEl('div', { className: 'dss-toolbar', ref: (node) => { toolbarRef.current = node } }, toolbarChildren)
   const space = dssEl('div', { ref: spaceRef, className: 'dss-space' }, columnNodes.concat(verticalNodes))
   const backdrop = focusPane && focusPane.phase !== 'closing'
     ? dssEl('div', {
