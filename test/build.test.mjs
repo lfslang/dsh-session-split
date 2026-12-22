@@ -167,7 +167,7 @@ test('factory 返回 { inject, apply }（vm 冒烟）', () => {
 test('icon.svg 是合法 SVG', () => {
   const svg = read('icon.svg')
   assert.match(svg, /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)
-  assert.match(svg, /viewBox="0 0 64 64"/)
+  assert.match(svg, /viewBox="0 0 256 256"/)
   assert.match(svg, /<\/svg>\s*$/)
   assert.ok(!/<script/i.test(svg), 'icon 不得含 script')
 })
