@@ -159,10 +159,10 @@ V 只列真实会话：过滤已归档 / 子 agent / `blank` 空白会话；支�
 
 ### 从 npm 安装（已发布，推荐）
 
-npm 包已发布为 **`dsh-session-split@0.4.0`**。在任意 DSH 主机执行：
+npm 包已发布为 **`dsh-session-split@0.4.1`**。在任意 DSH 主机执行：
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.4.0
+dsh plugin --profile web add dsh-session-split@0.4.1
 ```
 
 （`web` 按实际 profile 名替换；刚发布 24 小时内的版本建议显式写版本号。）
@@ -178,7 +178,7 @@ dsh plugin --profile web add dsh-session-split@0.4.0
 ### 直接安装（预编译 tarball / GitHub 源码）
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.4.0/dsh-session-split-0.4.0.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.4.1/dsh-session-split-0.4.1.tgz
 ```
 
 固定提交从 GitHub 源码安装：

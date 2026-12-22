@@ -1751,6 +1751,7 @@ test('窗格历史导航按钮：标题栏右侧左右箭头、无步禁用、�
   assert.ok(src.includes("dssLabel(t, 'histForward')"), '前进按钮须用 histForward 文案')
   assert.ok(src.includes('paneHistoryPick') && src.includes('paneHistoryMove'), '须接历史导航纯函数')
   assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-left:\s*auto;/, '历史导航须靠标题栏右端对齐')
+  assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-right:\s*5px;/, '历史导航须再向左 5px，与分屏按钮留出间距')
   assert.match(src, /disabled: !hist\.back\.some/, '无步时回退按钮须禁用')
   assert.match(src, /disabled: !hist\.forward\.some/, '无步时前进按钮须禁用')
   assert.ok(LOCALES.zh.histBack && LOCALES.en.histBack, 'zh/en 须有 histBack')

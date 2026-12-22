@@ -327,6 +327,7 @@ export const UI_CSS = `
   gap: 4px;
   flex: none;
   margin-left: auto;
+  margin-right: 5px;
 }
 .dss-picker-btn:disabled {
   opacity: 0.35;

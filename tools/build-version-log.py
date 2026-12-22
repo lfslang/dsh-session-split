@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.4.0'
+CUR = '0.4.1'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -63,6 +63,9 @@ PHASES = [
     ('0.4.0', '布局上限升级为 6×6（最多 36 格）', [
         '0.4.0：竖线最多 5 条（6 列）、每列横线最多 5 条（6 行），总计最多 36 格；列结构升级为 splits 数组（version 2）并自动迁移 v1 存储；多横线插入/移动/删除合并；N 列合并重分配（外缘消失均分、中间线合并到相邻中点，setVertical 提交）；极窄列标题栏自适应；最小窗格保持 120×80；测试 261 项全部通过。',
     ]),
+    ('0.4.1', '历史进退按钮与分屏按钮间距', [
+        '0.4.1：`.dss-hist-nav` 增加 5px 右外边距，历史进退按钮再向左移 5px，避免贴近右上角浮动分屏按钮；因 npm 禁止 bypass-2FA token 同版本重发，以 0.4.1 发布该修复；测试 261 项全部通过。',
+    ]),
 ]
 
 
@@ -91,17 +94,15 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.4.0`（2026-12-22），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.4.1`（2026-12-22），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.4.0）')
+    lines.append('## 当前版本发布说明（v0.4.1）')
     lines.append('')
-    lines.append('- **布局上限升级**：竖线最多 5 条（6 列）、每列横线最多 5 条（6 行），总计最多 36 格；列结构升级为 `{ splits: number[], sessions }`（version 2），`parseState` 兼容迁移 v1 存储（`split` → `splits`）。')
-    lines.append('- **多横线交互**：每列可插入/拖动/删除合并多条横线；每列 5 条后隐藏控制点并拒绝新增；合并行时保留面积增加侧会话、active 行号同步。')
-    lines.append('- **N 列合并重分配**：外缘列消失 → 剩余列均分空间；中间列消失 → 相邻两线合并到两线中点；280ms ease-out 动画，收尾由新增 `setVertical` 整组提交。')
-    lines.append('- **极窄列标题栏自适应**：列宽 <220px 隐藏标题/状态文字并压缩内边距，<160px 再隐藏历史导航；最小窗格保持 120×80。')
+    lines.append('- **历史进退按钮间距**：`.dss-hist-nav` 增加 5px 右外边距，历史进退按钮再向左移 5px，避免贴近右上角浮动分屏按钮。')
+    lines.append('- **发布说明**：npm 禁止 bypass-2FA token 同版本 unpublish/重发，0.4.0 内容不可覆盖，故以 0.4.1 发布该修复；其余内容与 0.4.0 相同（竖线最多 5 条 / 每列横线最多 5 条 → 最多 6×6=36 格；列结构 `{ splits: number[], sessions }` version 2 并自动迁移 v1；多横线插入/移动/删除合并；N 列合并重分配 + `setVertical`；极窄列标题栏自适应；最小窗格 120×80）。')
     lines.append('- **实测**：`npm test` 261 项全部通过；headless Chrome 实测默认布局、36 格渲染、加横线/加列/删横线、3/4 列合并重分配、v1 迁移，控制台零报错。历史 0.3.85 的 composerTailHeight 输入框底部锚定修复保留不变。')
-    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新为 v0.4.0（未同步 npm/GitHub 发布）。')
+    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 更新为 v0.4.1，npm 与 GitHub Release v0.4.1 同步发布。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')
