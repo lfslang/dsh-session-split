@@ -445,6 +445,30 @@ export function createController(deps) {
     withCoreChange(s => core.moveVertical(s, index, fraction))
   }
 
+  // 合并关闭窗格后，若宿主主会话已不在任何格中（被关闭列/行正是宿主当前会话），
+  // 把宿主主会话切到仍可见的会话，避免浏览器标题/侧栏高亮停留在已关闭会话，
+  // 也避免随后从左侧列表点该会话时因“主会话未变化”而无法重新显示。
+  function syncHostMainToVisibleSession() {
+    if (disposed) return null
+    const currentId = uiMainId()
+    if (currentId === null) return null
+    if (core.allCells(state).some(c => c.id === currentId)) return null
+    let target = state.columns?.[state.active?.col]?.sessions?.[state.active?.row] ?? null
+    if (target === null) {
+      const cell = core.allCells(state).find(c => c.id !== null)
+      target = cell ? cell.id : null
+    }
+    if (target === null || target === currentId) return null
+    internalMainId = target
+    try {
+      uiWorkspace?.openSession?.(target)
+      return null
+    } catch (err) {
+      internalMainId = null
+      return err
+    }
+  }
+
   function removeVertical(index, keepSide) {
     if (disposed) return
     const next = core.removeVertical(state, index, keepSide)
@@ -454,9 +478,13 @@ export function createController(deps) {
     for (const cell of core.allCells(state)) {
       if (cell.id !== null) removed.delete(cell.id)
     }
+    const openError = syncHostMainToVisibleSession()
     sync()
     if (removed.size > 0) {
       notice = '已移除列：会话仍在左侧会话列表，可重新添加'
+      commit()
+    } else if (openError) {
+      notice = openError?.message ? String(openError.message) : '切换会话失败'
       commit()
     }
   }
@@ -470,7 +498,16 @@ export function createController(deps) {
   }
 
   function removeHorizontal(col, keepRow) {
-    withCoreChange(s => core.removeHorizontal(s, col, keepRow))
+    if (disposed) return
+    const next = core.removeHorizontal(state, col, keepRow)
+    if (next === state) return
+    state = next
+    const openError = syncHostMainToVisibleSession()
+    sync()
+    if (openError) {
+      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      commit()
+    }
   }
 
   function resetLayout() {

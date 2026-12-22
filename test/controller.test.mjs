@@ -323,7 +323,8 @@ test('removeVertical releases refs of discarded sessions', () => {
   assert.equal(snap.refs.has('s3'), false)
   assert.equal(refS3.released, true)
   assert.deepEqual([...snap.refs.keys()].sort(), ['s1', 's2'])
-  assert.equal(w.current, 's3')
+  assert.equal(w.current, 's1', '宿主主会话应切到仍可见的保留窗格会话')
+  assert.ok(w.openCalls.includes('s1'))
 })
 
 test('resetLayout keeps active cell session and releases others', () => {
@@ -1211,4 +1212,62 @@ test('dismissNotice 取消自动清除定时器，不再重复发布', async () 
   } finally {
     mock.timers.reset()
   }
+})
+
+test('合并竖线关闭当前主会话所在列后，宿主主会话切到保留窗格的会话', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 'x')
+  assert.deepEqual(w.snap().columns.map(c => c.sessions), [['a'], ['x']])
+  assert.equal(w.currentMain, 'x')
+  w.actions.removeVertical(0, 'left')
+  const snap = w.snap()
+  assert.equal(snap.columns.length, 1)
+  assert.deepEqual(snap.columns[0].sessions, ['a'])
+  assert.equal(w.currentMain, 'a', '宿主主会话须切到窗格中仍可见的会话')
+  assert.equal(w.openCalls.at(-1), 'a')
+  assert.equal(w.byId.a.retainedBy.mainView, 1)
+  assert.equal(w.byId.x.retainedBy.mainView, 0)
+})
+
+test('合并横线关闭当前主会话所在行后，宿主主会话切到保留行的会话', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.addHorizontal(0, 0.5)
+  w.actions.setCellSession(0, 1, 'x')
+  assert.deepEqual(w.snap().columns[0].sessions, ['a', 'x'])
+  assert.equal(w.currentMain, 'x')
+  w.actions.removeHorizontal(0, 0)
+  const snap = w.snap()
+  assert.deepEqual(snap.columns[0].sessions, ['a'])
+  assert.equal(w.currentMain, 'a')
+  assert.equal(w.openCalls.at(-1), 'a')
+})
+
+test('合并关闭被宿主选中的会话后，从宿主侧栏重新选择该会话会显示到激活窗格', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 'x')
+  w.actions.removeVertical(0, 'left')
+  assert.equal(w.currentMain, 'a')
+  w.openSession('x')
+  const snap = w.snap()
+  assert.deepEqual(snap.columns.map(c => c.sessions), [['x']])
+  assert.equal(snap.active.col, 0)
+  assert.equal(w.currentMain, 'x')
+  assert.equal(w.byId.x.retainedBy.mainView, 1)
+})
+
+test('合并竖线关闭非当前主会话列时不重复切换宿主主会话', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 'x')
+  w.openSession('a')
+  assert.equal(w.currentMain, 'a')
+  const callsBefore = w.openCalls.length
+  w.actions.removeVertical(0, 'left')
+  assert.equal(w.currentMain, 'a')
+  assert.equal(w.openCalls.length, callsBefore, '当前主会话仍在窗格中时不应再次 openSession')
+  assert.equal(w.byId.a.retainedBy.mainView, 1)
+  assert.equal(w.byId.x.retainedBy.mainView, 0)
 })

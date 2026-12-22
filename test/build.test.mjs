@@ -216,7 +216,7 @@ test('版本迭代日志覆盖 CHANGELOG 全部版本并含当前发布说明', 
   const log = read('VERSION_LOG.md')
   assert.ok(versions.length >= 90, 'CHANGELOG 须包含全部历史版本')
   for (const v of versions) assert.ok(log.includes(`### v${v} —`), `VERSION_LOG 缺少版本 v${v}`)
-  assert.ok(log.includes('## 当前版本发布说明（v0.3.88）'), '版本日志须包含当前发布说明')
+  assert.ok(log.includes('## 当前版本发布说明（v0.3.89）'), '版本日志须包含当前发布说明')
   assert.ok(log.includes('composerTailHeight'), '当前发布说明须说明输入框底部锚定修复')
   assert.ok(log.includes('v0.1.0'), '版本日志须覆盖首版 v0.1.0')
 })
