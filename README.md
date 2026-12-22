@@ -159,10 +159,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.3.89`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.3.90`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.3.89
+dsh plugin --profile web add dsh-session-split@0.3.90
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -178,7 +178,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.89/dsh-session-split-0.3.89.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.90/dsh-session-split-0.3.90.tgz
 ```
 
 Or pin the release commit from GitHub:

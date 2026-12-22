@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.3.89'
+CUR = '0.3.90'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -54,6 +54,9 @@ PHASES = [
     ('0.3.89', '合并关闭窗格后的宿主主会话同步', [
         '0.3.89：竖线/横线合并关闭窗格后，若宿主当前主会话已不在任何窗格中，自动切到仍可见的会话（优先激活格、否则首个非空格），修复浏览器标签标题残留被关闭会话、以及侧栏重选该会话不显示的问题；新增 4 项回归测试，测试总数 247。',
     ]),
+    ('0.3.90', '插件图标定稿（中性灰底/四色标题/黄色余晖）', [
+        '0.3.90：图标定为中性灰底圆角方块 + 四色标题栏（黄/红/绿/青）+ 激活窗格黄色余晖，同一图标适配浅色与深色背景；新增 assets/icon-180.png 市场用图，icon.svg 更新为 256 视口；客户端逻辑无变化，测试 247 项全部通过。',
+    ]),
 ]
 
 
@@ -82,14 +85,14 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.89`（2026-12-22），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.90`（2026-12-22），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.3.89）')
+    lines.append('## 当前版本发布说明（v0.3.90）')
     lines.append('')
-    lines.append('- **合并关闭窗格后的宿主主会话同步**：`removeVertical`/`removeHorizontal` 合并后若宿主当前主会话已不在任何窗格中，自动经 `uiWorkspace.openSession` 切到仍可见的会话（优先激活格、否则首个非空格；当前会话仍在窗格中时不切换；切换异常写 notice），修复浏览器标签标题残留被关闭会话及随后侧栏重选该会话不显示的问题。')
-    lines.append('- **实测**：`npm test` 247 项全部通过；`lib/client.js` md5 `9a2bf63f17b8c54c0b001b95046569e7`；新增 4 项回归测试，更新 1 项旧断言。')
-    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新，GitHub Release v0.3.89 同步发布。')
+    lines.append('- **插件图标定稿**：中性灰底圆角方块 + 四色标题栏（黄=运行中/红=待确认/绿=已完成/青=当前）+ 激活窗格黄色余晖；同一图标在浅色与深色背景通用；新增 `assets/icon-180.png` 市场卡片图，`icon.svg` 更新为 256 视口。')
+    lines.append('- **实测**：`npm test` 247 项全部通过；`lib/client.js` 无逻辑变化（md5 `9a2bf63f17b8c54c0b001b95046569e7`）。')
+    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新，GitHub Release v0.3.90 同步发布；awesome-dsh-plugin PR #24927 条目图标与 tarball 更新。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')
