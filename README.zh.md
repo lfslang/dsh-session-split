@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文 | [新手指南](GUIDE.zh.md) | [版本迭代日志](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-238%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-243%20passed-brightgreen)
 
 **DSH 多任务状态下的注意力管理与任务监控插件**：把多个会话同屏并排，共用一个输入框，并用两套灰/白或灰/黑配色、整格浮起、白色边框与可调余晖，把「当前激活焦点」和「后台任务状态」同时放在余光里。
 
@@ -159,10 +159,10 @@ V 只列真实会话：过滤已归档 / 子 agent / `blank` 空白会话；支�
 
 ### 从 npm 安装（已发布，推荐）
 
-npm 包已发布为 **`dsh-session-split@0.3.87`**。在任意 DSH 主机执行：
+npm 包已发布为 **`dsh-session-split@0.3.88`**。在任意 DSH 主机执行：
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.3.87
+dsh plugin --profile web add dsh-session-split@0.3.88
 ```
 
 （`web` 按实际 profile 名替换；刚发布 24 小时内的版本建议显式写版本号。）
@@ -178,7 +178,7 @@ dsh plugin --profile web add dsh-session-split@0.3.87
 ### 直接安装（预编译 tarball / GitHub 源码）
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.87/dsh-session-split-0.3.87.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.88/dsh-session-split-0.3.88.tgz
 ```
 
 固定提交从 GitHub 源码安装：

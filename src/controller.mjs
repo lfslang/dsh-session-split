@@ -5,6 +5,7 @@
 import * as core from './core.mjs'
 
 export const TABS_WATCH_MS = 2000
+export const NOTICE_TTL_MS = 8000
 export const PERSIST_MIN_INTERVAL = 80
 
 export function createStore(initial) {
@@ -126,6 +127,7 @@ export function createController(deps) {
   let state = core.parseState(safeGetItem(core.STORAGE_KEY), { narrow: isNarrow() })
   const refs = new Map()
   let notice = ''
+  let noticeTimer = null
   let lastMainId = null
   let internalMainId = null
   let syncing = false
@@ -145,16 +147,41 @@ export function createController(deps) {
   let publishedRefs = new Map()
   let publishedNotice = notice
 
+  function clearNoticeTimer() {
+    if (noticeTimer === null) return
+    clearTimeout(noticeTimer)
+    timers.delete(noticeTimer)
+    noticeTimer = null
+  }
+
+  function syncNoticeTimer() {
+    clearNoticeTimer()
+    if (disposed || notice === '') return
+    if (typeof setTimeout !== 'function') return
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      if (noticeTimer === timer) noticeTimer = null
+      if (disposed || notice === '') return
+      notice = ''
+      commit()
+    }, NOTICE_TTL_MS)
+    if (timer && typeof timer.unref === 'function') timer.unref()
+    noticeTimer = timer
+    timers.add(timer)
+  }
+
   function commit() {
     const changed = state !== publishedState
       || notice !== publishedNotice
       || !mapsEqual(publishedRefs, refs)
     if (!changed) return
+    const noticeChanged = notice !== publishedNotice
     publishedState = state
     publishedNotice = notice
     publishedRefs = new Map(refs)
     store.set({ ...state, refs: new Map(refs), notice })
     persist()
+    if (noticeChanged) syncNoticeTimer()
   }
 
   function disableTabsIfNeeded() {
@@ -217,7 +244,6 @@ export function createController(deps) {
 
   function syncOnce() {
     if (disposed) return
-    notice = ''
     const list = sessions.list.getSnapshot() ?? {}
     const wsSnap = workspaces?.list?.getSnapshot?.() ?? {}
     const byId = list.byId ?? {}
@@ -563,6 +589,7 @@ export function createController(deps) {
     clearWatch()
     for (const timer of timers) clearTimeout(timer)
     timers.clear()
+    noticeTimer = null
     if (state.tabsSaved === true) restoreTabsIfNeeded()
     releaseAllRefs()
     if (state.enabled) onSlotChange?.(false)

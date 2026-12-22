@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-238%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-243%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -159,10 +159,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.3.87`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.3.88`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.3.87
+dsh plugin --profile web add dsh-session-split@0.3.88
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -178,7 +178,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.87/dsh-session-split-0.3.87.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.88/dsh-session-split-0.3.88.tgz
 ```
 
 Or pin the release commit from GitHub:

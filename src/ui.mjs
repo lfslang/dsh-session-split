@@ -2,7 +2,7 @@
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
 import { MAX_VERTICAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
 import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
-import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions } from './picker.mjs'
+import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle } from './picker.mjs'
 
 const dssEl = React.createElement
 const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
@@ -2430,7 +2430,7 @@ export function SessionSplitRoot(props) {
     setPickerQuery('')
     setPickerActive(-1)
     const info = byId[sid]
-    const current = info && (info.displayTitle || info.title) ? String(info.displayTitle || info.title) : ''
+    const current = sessionDisplayTitle(info, workspaceItems, '', '')
     setRenameTarget({ col, row, sid })
     setRenameValue(current)
   }
@@ -2440,7 +2440,7 @@ export function SessionSplitRoot(props) {
     const target = renameTarget
     const value = renameValue.trim()
     const info = byId[target.sid]
-    const current = info && (info.displayTitle || info.title) ? String(info.displayTitle || info.title) : ''
+    const current = sessionDisplayTitle(info, workspaceItems, '', '')
     closeRename(true)
     if (!value || value === current) return
     if (typeof renameSession === 'function') {
@@ -2741,7 +2741,7 @@ export function SessionSplitRoot(props) {
       : (statusKind === 'running' ? '●' : (statusKind === 'done' ? '✓' : null))
     const statusLabel = statusKind ? dssLabel(t, statusKind) : null
     const emptyPaneText = dssLabel(t, 'emptyPane').replace(/\{v\}/g, 'V').replace(/\{plus\}/g, '+')
-    const title = sid ? ((info && (info.displayTitle || info.title)) || sid) : emptyPaneText
+    const title = sid ? sessionDisplayTitle(info, workspaceItems, dssLabel(t, 'newSession'), sid) : emptyPaneText
     const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)

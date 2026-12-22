@@ -1,7 +1,7 @@
 import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { STORAGE_KEY, SPLIT_SOURCE } from '../src/core.mjs'
-import { createStore, createController } from '../src/controller.mjs'
+import { createStore, createController, NOTICE_TTL_MS } from '../src/controller.mjs'
 
 function makeWorld(options = {}) {
   const {
@@ -1162,4 +1162,53 @@ test('createSessionInWorkspace：宿主失败时保留布局并记录 notice', a
   assert.equal(id, null)
   assert.equal(w.snap().columns[1].sessions[0], null)
   assert.match(w.snap().notice, /no access/)
+})
+
+test('新建会话失败后，列表同步不会立刻清掉 notice（用户可读到错误）', async () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.setConnectError(new Error('session create failed: attach'))
+  await w.actions.createSessionInWorkspace(1, 0, 'ws-1')
+  assert.match(w.snap().notice, /attach/)
+  w.notifyList()
+  w.setCurrent('s2')
+  assert.match(w.snap().notice, /attach/, '同步后错误提示仍应保留')
+})
+
+test('notice 在 NOTICE_TTL_MS 后自动清除', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  try {
+    const w = makeWorld({ narrow: false, current: 's1' })
+    w.controller.start()
+    w.setConnectError(new Error('no access'))
+    await w.actions.createSessionInWorkspace(1, 0, 'ws-1')
+    assert.match(w.snap().notice, /no access/)
+    mock.timers.tick(NOTICE_TTL_MS - 1)
+    assert.match(w.snap().notice, /no access/, 'TTL 未到前不应清除')
+    mock.timers.tick(1)
+    assert.equal(w.snap().notice, '')
+    w.controller.dispose()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('dismissNotice 取消自动清除定时器，不再重复发布', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  try {
+    const w = makeWorld({ narrow: false, current: 's1' })
+    w.controller.start()
+    w.setConnectError(new Error('no access'))
+    await w.actions.createSessionInWorkspace(1, 0, 'ws-1')
+    let publishes = 0
+    w.controller.store.subscribe(() => { publishes += 1 })
+    w.actions.dismissNotice()
+    const afterDismiss = publishes
+    assert.equal(w.snap().notice, '')
+    mock.timers.tick(NOTICE_TTL_MS + 10)
+    assert.equal(publishes, afterDismiss, 'dismiss 后过期定时器不应再发布')
+    w.controller.dispose()
+  } finally {
+    mock.timers.reset()
+  }
 })

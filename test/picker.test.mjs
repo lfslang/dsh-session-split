@@ -13,6 +13,7 @@ import {
   filterWorkspaceOptions,
   pickerEntries,
   sortSessionOptions,
+  sessionDisplayTitle,
 } from '../src/picker.mjs'
 
 const OPTIONS = [
@@ -281,4 +282,28 @@ test('availableSessionOptions：过滤 blank 空白会话（工作区名回退�
   const ids = ['blank-1', 'blank-2', 'real-1', 'real-2', 'legacy']
   const out = availableSessionOptions(byId, ids, [])
   assert.deepEqual(out.map(o => o.id), ['real-1', 'real-2', 'legacy'])
+})
+
+test('sessionDisplayTitle：blank 会话显示所属工作区标题而非目录名占位', () => {
+  const items = [
+    { workspaceId: 'w1', title: 'FDE-2', path: '/home/liufs' },
+    { workspaceId: 'w2', title: 'Skill_Library', path: '/home/liufs/Shared/common/Skill_Library' },
+  ]
+  assert.equal(sessionDisplayTitle({ blank: true, cwd: '/home/liufs' }, items, '新建会话', 'sid-x'), 'FDE-2')
+  assert.equal(sessionDisplayTitle({ blank: true, cwd: '/home/liufs/Shared/common/Skill_Library' }, items, '新建会话', 'sid-x'), 'Skill_Library')
+  // 无匹配工作区（未分组等）→ blankLabel
+  assert.equal(sessionDisplayTitle({ blank: true, cwd: '/tmp/other' }, items, '新建会话', 'sid-x'), '新建会话')
+  // blank 但无 cwd → blankLabel
+  assert.equal(sessionDisplayTitle({ blank: true }, items, '新建会话', 'sid-x'), '新建会话')
+})
+
+test('sessionDisplayTitle：非 blank 会话沿用 displayTitle/title/fallback', () => {
+  const items = [{ workspaceId: 'w1', title: 'FDE-2', path: '/home/liufs' }]
+  assert.equal(sessionDisplayTitle({ blank: false, displayTitle: '真实标题', cwd: '/home/liufs' }, items, '新建会话', 'sid-x'), '真实标题')
+  assert.equal(sessionDisplayTitle({ blank: false, title: '仅title', cwd: '/home/liufs' }, items, '新建会话', 'sid-x'), '仅title')
+  assert.equal(sessionDisplayTitle({ blank: false, cwd: '/home/liufs' }, items, '新建会话', 'sid-x'), 'sid-x')
+  assert.equal(sessionDisplayTitle(null, items, '新建会话', 'sid-x'), 'sid-x')
+  assert.equal(sessionDisplayTitle(undefined, items, '新建会话', 'sid-x'), 'sid-x')
+  // 工作区 title 为空字符串时回退 blankLabel
+  assert.equal(sessionDisplayTitle({ blank: true, cwd: '/home/liufs' }, [{ workspaceId: 'w1', title: '', path: '/home/liufs' }], '新建会话', 'sid-x'), '新建会话')
 })

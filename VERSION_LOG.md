@@ -1,14 +1,14 @@
 # DSH分屏插件 · 版本迭代日志
 
-> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.87`（2026-12-20），共 95 个版本。
+> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.88`（2026-12-22），共 96 个版本。
 > 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。
 
-## 当前版本发布说明（v0.3.87）
+## 当前版本发布说明（v0.3.88）
 
-- **三模型审计修复**：修复 `removeVertical` 行数不对称丢会话、清空当前主会话格被回填、`openSession` 异常裸抛并跳过 sync/persist、dispose 后异步写入、composer 底部留白未计入高度、fixed 包含块聚焦坐标错位、同格切会话后 MutationObserver 失锚、V 选择器空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/压缩边界、notice 不可见、样式节点误删、页面卸载未 flush 等。
-- **构建与发布加固**：build 校验相对 import 的 ORDER 与先后顺序；transform 保护多行模板字符串、多行 export fail-fast、注释/别名/type/多声明导出处理；package 增加 prepublishOnly 并修正 files 清单。
-- **实测**：`npm test` 238 项全部通过；`lib/client.js` md5 `d12f6b38661d2af5b3517be00c914156`；所有测试在每批修复后重新全量运行。
-- **同时发布**：`VERSION_LOG.md`、CHANGELOG、GitHub Release v0.3.87 同步更新。
+- **空白会话标题修复**：选择工作区新建或复用空白会话后，窗格标题按 cwd 匹配所属工作区标题，显示工作区名（如 `FDE-2`）而非宿主回退的 cwd 目录名占位；重命名预填与判重同步使用同一逻辑。
+- **错误提示修复**：controller notice 不再被每次 sync 立即清空，保留 8 秒（`NOTICE_TTL_MS=8000`）并可手动关闭；新提示重置计时器，dismiss 或到期后清除且不重复发布。
+- **实测**：`npm test` 243 项全部通过；`lib/client.js` md5 `6b2925c3e3958e362a9b66fee380429c`；新增 5 项回归测试。
+- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新，GitHub Release v0.3.88 同步发布。
 
 ## 迭代主线
 
@@ -62,10 +62,15 @@
 - 0.3.86：将输入框修复作为正式发布包，补充完整版本更新说明与版本迭代日志 VERSION_LOG.md（本文件，覆盖 0.1.0–0.3.86 全部 94 个版本），并同步 GitHub Release、官网、共享资料包与四中心；测试 208。
 - 0.3.87：依据三模型代码审计汇总修复 removeVertical 丢会话、清空主会话格回填、openSession 异常裸抛、dispose 后异步写入、composer tail 高度、fixed 包含块聚焦坐标、MutationObserver 失锚、picker 空结果 Enter 误清空、列 key remount、tooltip Esc、reduced-motion、clamp/MIN_FRACTION、notice 可见性、样式节点引用计数、页面卸载 flush、构建 transform/ORDER 校验与发布配置；测试 238。
 
+### 0.3.88 · 空白会话标题与错误提示修复
+
+- 0.3.88：空白会话窗格标题按 cwd 匹配所属工作区标题（显示工作区名而非 cwd 目录名占位），重命名预填/判重同步适配；错误提示不再被 sync 立即清空，保留 8 秒并可手动关闭；新增 5 项回归测试，测试总数 243。
+
 ## 版本总览
 
 | 版本 | 日期 | 更新摘要 |
 |---|---|---|
+| v0.3.88 | 2026-12-22 | 修复空白会话窗格标题：选择工作区新建/复用空白会话后，窗格标题按 cwd 匹配所属工作区标题，显示工作区名（如 FDE-2）而不是宿主回退的 cwd 目录名占位（如 liufs）；重命名预填与… |
 | v0.3.87 | 2026-12-20 | 依据三模型代码审计结果完成稳定性修复： |
 | v0.3.86 | 2026-12-20 | 将 v0.3.85 的 Debug 修复（输入长文本时输入框先向下伸出再上移）作为正式版本发布到 GitHub；本版代码与 v0.3.85 相同（lib/client.js md5 aedb8… |
 | v0.3.85 | 2026-12-20 | 修复输入长文本时输入框先向下伸长、超出底端再上移的违和动画：composer seat 改为底部锚定（justify-content: flex-end），新增 composerTailHei… |
@@ -165,6 +170,13 @@
 ## 完整版本记录
 
 以下按新→旧顺序保留每个版本在 `CHANGELOG.md` 中的全部更新条目。
+
+### v0.3.88 — 2026-12-22
+
+- 修复空白会话窗格标题：选择工作区新建/复用空白会话后，窗格标题按 cwd 匹配所属工作区标题，显示工作区名（如 `FDE-2`）而不是宿主回退的 cwd 目录名占位（如 `liufs`）；重命名预填与“标题未变化”判重同步使用同一逻辑，无匹配工作区时回退到本地化“新会话”文案。
+- 修复错误提示不可读：controller 的 notice 不再在每次 `syncOnce` 开头被清空，改为保留 **8 秒**（`NOTICE_TTL_MS = 8000`）并继续支持手动关闭；新提示会重置计时计时器，`dismissNotice` 或定时器到期后清除，且不再重复发布。
+- 测试：新增 3 项 controller 回归（失败提示跨 sync 保留、TTL 到期自动清除、dismiss 取消定时器）与 2 项 picker 标题测试；`npm test` **243 项全部通过**；`lib/client.js` 重建。
+- 同步更新 `VERSION_LOG.md`、README/GUIDE 安装版本与市场索引为 v0.3.88。
 
 ### v0.3.87 — 2026-12-20
 

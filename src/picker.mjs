@@ -206,3 +206,22 @@ export function sortSessionOptions(options, sort, context) {
   })
   return indexed.map(x => x.option)
 }
+
+// 窗格/重命名标题：blank 空白会话显示所属工作区标题（宿主 displayTitle 对 blank 回退为 cwd 目录名，
+// 会与所选工作区名冲突），无匹配工作区时用 blankLabel；非 blank 沿用 displayTitle/title，最后 fallback。
+export function sessionDisplayTitle(info, workspaceItems, blankLabel, fallback) {
+  if (!info || typeof info !== 'object') return fallback
+  if (info.blank === true) {
+    const cwd = typeof info.cwd === 'string' ? info.cwd : ''
+    const items = Array.isArray(workspaceItems) ? workspaceItems : []
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue
+      if (item.path === cwd && typeof item.title === 'string' && item.title !== '') return item.title
+    }
+    return blankLabel
+  }
+  const title = typeof info.displayTitle === 'string' && info.displayTitle !== ''
+    ? info.displayTitle
+    : (typeof info.title === 'string' && info.title !== '' ? info.title : '')
+  return title !== '' ? title : fallback
+}
