@@ -1,12 +1,16 @@
 // session-split 状态模型核心：全部为纯函数，无 window/localStorage 访问。
 // 规则来源：docs/specs/2026-12-16-session-split-design.md §4.2 与 .workflow/task-1-brief.md。
+// v2（2026-12）：竖线最多 5 条（6 列），每列横线最多 5 条（6 行），总计最多 36 格；
+// 列结构升级为 { splits: number[], sessions: (string|null)[] }；parseState 兼容迁移 v1 的 { split }。
 
 export const STORAGE_KEY = 'dsh-session-split.v1'
 export const NARROW_QUERY = '(max-width: 1023px)'
 export const SPLIT_SOURCE = 'sessionSplit'
-export const MAX_VERTICAL = 2
-export const MAX_COLUMNS = 3
-export const MAX_CELLS = 6
+export const STATE_VERSION = 2
+export const MAX_VERTICAL = 5
+export const MAX_COLUMNS = 6
+export const MAX_HORIZONTAL = 5
+export const MAX_CELLS = 36
 export const INPUT_HEIGHT_MIN = 96
 export const INPUT_HEIGHT_MAX = 420
 export const INPUT_HEIGHT_DEFAULT = 140
@@ -40,11 +44,15 @@ export function isFraction(v) {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1
 }
 
+function emptyColumn() {
+  return { splits: [], sessions: [null] }
+}
+
 export function defaultState({ narrow }) {
   if (narrow) {
-    return { version: 1, enabled: false, vertical: [], columns: [{ split: null, sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT }
+    return { version: STATE_VERSION, enabled: false, vertical: [], columns: [emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT }
   }
-  return { version: 1, enabled: true, vertical: [0.5], columns: [{ split: null, sessions: [null] }, { split: null, sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT }
+  return { version: STATE_VERSION, enabled: true, vertical: [0.5], columns: [emptyColumn(), emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT }
 }
 
 export function serializeState(state) {
@@ -59,6 +67,24 @@ function isCellValid(state, col, row) {
   return true
 }
 
+// 严格递增且全部为 fraction；clamp 后仍须严格递增。
+function normalizeSplits(rawSplits, maxCount) {
+  if (!Array.isArray(rawSplits) || rawSplits.length > maxCount) return null
+  const out = []
+  for (let i = 0; i < rawSplits.length; i++) {
+    if (!isFraction(rawSplits[i])) return null
+    const v = clampFraction(rawSplits[i])
+    if (i > 0 && !(out[i - 1] < v)) return null
+    out.push(v)
+  }
+  return out
+}
+
+function normalizeSessions(rawSessions, expectedLength) {
+  if (!Array.isArray(rawSessions) || rawSessions.length !== expectedLength) return null
+  return rawSessions.map(id => (id === null ? null : (isValidSessionId(id) ? id : null)))
+}
+
 export function parseState(raw, { narrow }) {
   let data
   try {
@@ -67,7 +93,8 @@ export function parseState(raw, { narrow }) {
     return defaultState({ narrow })
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return defaultState({ narrow })
-  if (data.version !== 1) return defaultState({ narrow })
+  if (data.version !== 1 && data.version !== STATE_VERSION) return defaultState({ narrow })
+  const legacy = data.version === 1
   const { vertical, columns } = data
   if (!Array.isArray(vertical) || vertical.length > MAX_VERTICAL) return defaultState({ narrow })
   const normVertical = []
@@ -81,17 +108,27 @@ export function parseState(raw, { narrow }) {
   const normColumns = []
   for (const col of columns) {
     if (!col || typeof col !== 'object' || Array.isArray(col)) return defaultState({ narrow })
-    const { split, sessions } = col
-    let normSplit = null
-    if (split === null) {
-      if (!Array.isArray(sessions) || sessions.length !== 1) return defaultState({ narrow })
+    let splits
+    let sessions
+    if (legacy) {
+      // v1：列结构为 { split: number|null, sessions: [...] }
+      const { split } = col
+      if (split === null) {
+        splits = []
+        sessions = normalizeSessions(col.sessions, 1)
+      } else {
+        if (!isFraction(split)) return defaultState({ narrow })
+        splits = [clampFraction(split)]
+        sessions = normalizeSessions(col.sessions, 2)
+      }
     } else {
-      if (!isFraction(split)) return defaultState({ narrow })
-      normSplit = clampFraction(split)
-      if (!Array.isArray(sessions) || sessions.length !== 2) return defaultState({ narrow })
+      // v2：列结构为 { splits: number[], sessions: [...] }
+      splits = normalizeSplits(col.splits, MAX_HORIZONTAL)
+      if (splits === null) return defaultState({ narrow })
+      sessions = normalizeSessions(col.sessions, splits.length + 1)
     }
-    const normSessions = sessions.map(id => (id === null ? null : (isValidSessionId(id) ? id : null)))
-    normColumns.push({ split: normSplit, sessions: normSessions })
+    if (sessions === null) return defaultState({ narrow })
+    normColumns.push({ splits, sessions })
   }
   // 跨列去重（后出现置 null）
   const seen = new Set()
@@ -118,7 +155,7 @@ export function parseState(raw, { narrow }) {
   const rawHaloLevel = typeof data.haloLevel === 'number' && Number.isFinite(data.haloLevel)
     ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(data.haloLevel)))
     : HALO_LEVEL_DEFAULT
-  return { version: 1, enabled, vertical: normVertical, columns: normColumns, active, tabsSaved, inputHeight, headerStyle, strongFocus, haloLevel: rawHaloLevel }
+  return { version: STATE_VERSION, enabled, vertical: normVertical, columns: normColumns, active, tabsSaved, inputHeight, headerStyle, strongFocus, haloLevel: rawHaloLevel }
 }
 
 export function setEnabled(state, enabled) {
@@ -153,11 +190,12 @@ export function setHaloLevel(state, value) {
 }
 
 export function addVertical(state, fraction) {
-  if (state.vertical.length >= MAX_VERTICAL || state.columns.length >= MAX_COLUMNS || !isFraction(fraction) || fraction <= 0 || fraction >= 1) return state
+  if (state.vertical.length >= MAX_VERTICAL || state.columns.length >= MAX_COLUMNS || !isFraction(fraction)) return state
   // 新增列：既有列整体按 fraction 同比例压缩到 [0, fraction]，右侧 [fraction, 1] 追加新空列。
   const vertical = [...state.vertical.map(v => clampFraction(v * fraction)), fraction]
-  const last = state.columns[state.columns.length - 1] || { split: null, sessions: [null] }
-  const newCol = { split: last.split, sessions: last.split === null ? [null] : [null, null] }
+  const last = state.columns[state.columns.length - 1] || emptyColumn()
+  const lastSplits = Array.isArray(last.splits) ? last.splits : []
+  const newCol = { splits: [...lastSplits], sessions: lastSplits.map(() => null).concat([null]) }
   const columns = [...state.columns, newCol]
   return { ...state, vertical, columns }
 }
@@ -172,6 +210,40 @@ export function moveVertical(state, index, fraction) {
   const vertical = [...state.vertical]
   vertical[index] = fraction
   return { ...state, vertical }
+}
+
+// 整组替换竖线比例（用于 N 列合并重分配动画收尾）：长度须与现有竖线一致且严格递增。
+export function setVertical(state, vertical) {
+  if (!Array.isArray(vertical) || vertical.length !== state.vertical.length) return state
+  for (let i = 0; i < vertical.length; i++) {
+    if (!isFraction(vertical[i])) return state
+    if (i > 0 && !(vertical[i - 1] < vertical[i])) return state
+  }
+  if (state.vertical.every((v, i) => v === vertical[i])) return state
+  return { ...state, vertical: [...vertical] }
+}
+
+// 合并两列的 splits：行数取两侧较大值；优先保留 keep 侧分割位置，缺失位置用 other 侧同位值补足，
+// 仍缺失或与前一分割线冲突时，在剩余空间内均分补齐，保证严格递增且长度 = rows - 1。
+function mergeSplits(keepSplits, otherSplits, rows) {
+  if (rows <= 1) return []
+  const keep = Array.isArray(keepSplits) ? keepSplits : []
+  const other = Array.isArray(otherSplits) ? otherSplits : []
+  const out = []
+  const need = rows - 1
+  for (let i = 0; i < need; i++) {
+    const prev = out.length > 0 ? out[out.length - 1] : 0
+    const cand = typeof keep[i] === 'number' && isFraction(keep[i]) && keep[i] > prev
+      ? keep[i]
+      : (typeof other[i] === 'number' && isFraction(other[i]) && other[i] > prev ? other[i] : null)
+    if (cand !== null) {
+      out.push(Math.min(1 - MIN_FRACTION, cand))
+    } else {
+      const remaining = rows - i
+      out.push(prev + (1 - prev) / remaining)
+    }
+  }
+  return out
 }
 
 export function removeVertical(state, index, keepSide = 'left') {
@@ -193,10 +265,10 @@ export function removeVertical(state, index, keepSide = 'left') {
       sessions.push(id)
     }
   }
-  const rawSplit = keepRight
-    ? (right.split ?? left.split ?? 0.5)
-    : (left.split ?? right.split ?? 0.5)
-  const merged = { split: rows > 1 ? rawSplit : null, sessions }
+  const keepSplits = keepRight ? right.splits : left.splits
+  const otherSplits = keepRight ? left.splits : right.splits
+  const splits = rows > 1 ? mergeSplits(keepSplits, otherSplits, rows) : []
+  const merged = { splits, sessions }
   const columns = [...state.columns.slice(0, index), merged, ...state.columns.slice(index + 2)]
   const vertical = state.vertical.filter((_, i) => i !== index)
   let active = state.active
@@ -208,37 +280,64 @@ export function removeVertical(state, index, keepSide = 'left') {
   return { ...state, vertical, columns, active }
 }
 
+// 在列 colIndex 的 fraction 处插入一条横线；原所在行会话留在上格，新下格为 null。
 export function addHorizontal(state, colIndex, fraction) {
   if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= state.columns.length) return state
   if (allCells(state).length >= MAX_CELLS) return state
   const col = state.columns[colIndex]
-  if (col.split !== null || !isFraction(fraction)) return state
-  const updated = { split: fraction, sessions: [col.sessions[0] ?? null, null] }
+  const splits = Array.isArray(col.splits) ? col.splits : []
+  if (splits.length >= MAX_HORIZONTAL || !isFraction(fraction)) return state
+  if (splits.includes(fraction)) return state
+  const insertAt = splits.findIndex(s => fraction < s)
+  const pos = insertAt === -1 ? splits.length : insertAt
+  const nextSplits = [...splits.slice(0, pos), fraction, ...splits.slice(pos)]
+  const nextSessions = [...col.sessions]
+  nextSessions.splice(pos + 1, 0, null)
+  const updated = { splits: nextSplits, sessions: nextSessions }
   const columns = [...state.columns.slice(0, colIndex), updated, ...state.columns.slice(colIndex + 1)]
   return { ...state, columns }
 }
 
-export function moveHorizontal(state, colIndex, fraction) {
+export function moveHorizontal(state, colIndex, splitIndex, fraction) {
   if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= state.columns.length) return state
   const col = state.columns[colIndex]
-  if (col.split === null || !isFraction(fraction)) return state
-  const updated = { ...col, split: fraction }
+  const splits = col && Array.isArray(col.splits) ? col.splits : []
+  if (!Number.isInteger(splitIndex) || splitIndex < 0 || splitIndex >= splits.length) return state
+  if (!isFraction(fraction)) return state
+  if (splits[splitIndex] === fraction) return state
+  const left = splitIndex === 0 ? 0 : splits[splitIndex - 1]
+  const right = splitIndex === splits.length - 1 ? 1 : splits[splitIndex + 1]
+  if (!(left < fraction && fraction < right)) return state
+  const nextSplits = [...splits]
+  nextSplits[splitIndex] = fraction
+  const updated = { ...col, splits: nextSplits }
   const columns = [...state.columns.slice(0, colIndex), updated, ...state.columns.slice(colIndex + 1)]
   return { ...state, columns }
 }
 
-export function removeHorizontal(state, colIndex, keepRow = null) {
+// 删除一条横线，合并它上下两行；保留行优先 keepRow（0 上行 / 1 下行），否则激活行在合并范围内取激活行，否则上行。
+export function removeHorizontal(state, colIndex, splitIndex, keepRow = null) {
   if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= state.columns.length) return state
   const col = state.columns[colIndex]
-  if (col.split === null) return state
-  const preferredRow = keepRow === 0 || keepRow === 1
-    ? keepRow
-    : (state.active.col === colIndex ? state.active.row : 0)
-  const keepId = col.sessions[preferredRow] ?? col.sessions[1 - preferredRow] ?? null
-  const updated = { split: null, sessions: [keepId] }
+  const splits = Array.isArray(col.splits) ? col.splits : []
+  if (!Number.isInteger(splitIndex) || splitIndex < 0 || splitIndex >= splits.length) return state
+  const upper = splitIndex
+  const lower = splitIndex + 1
+  let preferredRow
+  if (keepRow === 0 || keepRow === 1) preferredRow = splitIndex + keepRow
+  else if (state.active.col === colIndex && (state.active.row === upper || state.active.row === lower)) preferredRow = state.active.row
+  else preferredRow = upper
+  const other = preferredRow === upper ? lower : upper
+  const keepId = col.sessions[preferredRow] ?? col.sessions[other] ?? null
+  const sessions = [...col.sessions.slice(0, upper), keepId, ...col.sessions.slice(lower + 1)]
+  const nextSplits = splits.filter((_, i) => i !== splitIndex)
+  const updated = { splits: nextSplits, sessions }
   const columns = [...state.columns.slice(0, colIndex), updated, ...state.columns.slice(colIndex + 1)]
   let active = state.active
-  if (state.active.col === colIndex) active = { col: colIndex, row: 0 }
+  if (state.active.col === colIndex) {
+    if (state.active.row > lower) active = { col: colIndex, row: state.active.row - 1 }
+    else if (state.active.row === upper || state.active.row === lower) active = { col: colIndex, row: upper }
+  }
   return { ...state, columns, active }
 }
 
@@ -326,7 +425,7 @@ export function resetLayout(state, sessionId) {
     ? normalizeInputHeight(state.inputHeight)
     : INPUT_HEIGHT_DEFAULT
   const headerStyle = HEADER_STYLES.includes(state.headerStyle) ? state.headerStyle : HEADER_STYLE_DEFAULT
-  return { version: 1, enabled: state.enabled, vertical: [], columns: [{ split: null, sessions: [id] }], active: { col: 0, row: 0 }, tabsSaved: state.tabsSaved, inputHeight, headerStyle, strongFocus: state.strongFocus !== false, haloLevel: typeof state.haloLevel === 'number' && Number.isFinite(state.haloLevel) ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(state.haloLevel))) : HALO_LEVEL_DEFAULT }
+  return { version: STATE_VERSION, enabled: state.enabled, vertical: [], columns: [{ splits: [], sessions: [id] }], active: { col: 0, row: 0 }, tabsSaved: state.tabsSaved, inputHeight, headerStyle, strongFocus: state.strongFocus !== false, haloLevel: typeof state.haloLevel === 'number' && Number.isFinite(state.haloLevel) ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(state.haloLevel))) : HALO_LEVEL_DEFAULT }
 }
 
 export function allCells(state) {

@@ -511,6 +511,7 @@ test('apply 注册 locale、两个槽位并遵循 controller 先于 onSlotChange
   for (const action of [
     'addVertical',
     'moveVertical',
+    'setVertical',
     'removeVertical',
     'addHorizontal',
     'moveHorizontal',
@@ -526,7 +527,7 @@ test('apply 注册 locale、两个槽位并遵循 controller 先于 onSlotChange
   injected.addVertical(0.3)
   assert.deepEqual(Array.from(injected.hooks.split.getSnapshot().vertical), [0.15, 0.3])
   injected.addHorizontal(0, 0.4)
-  assert.equal(injected.hooks.split.getSnapshot().columns[0].split, 0.4)
+  assert.deepEqual(Array.from(injected.hooks.split.getSnapshot().columns[0].splits), [0.4])
   const paneReg = calls.register.find(([spec]) => spec.name === 'session-split.pane')
   assert.ok(paneReg, '须注册 session-split.pane')
   assert.equal(typeof paneReg[1], 'function')
@@ -1577,10 +1578,12 @@ test('激活格余晖随标题状态变色（running 黄 / pending 红 / done �
 
 test('拖动分割线合并时按方向保留面积增加的窗格（横竖一致）', () => {
   const out = read('lib/client.js')
+  const src = read('src/ui.mjs')
   assert.match(out, /removeVertical\(index,\s*fraction\s*<\s*initialVertical\s*\?\s*'right'\s*:\s*'left'\)/, '竖线拖动：向左合并保留右列（扩张），向右保留左列（扩张）')
   assert.match(out, /const initialVertical\s*=\s*[^\n]+/, '竖线拖动须取原分割线位置判断方向')
-  assert.match(out, /removeHorizontal\(colIndex,\s*fraction\s*<\s*initialSplit\s*\?\s*1\s*:\s*0\)/, '横线拖动：向上合并保留下行（扩张），向下保留上行（扩张）')
+  assert.match(out, /removeHorizontal\(colIndex,\s*splitIndex,\s*fraction\s*<\s*base\s*\?\s*1\s*:\s*0\)/, '横线拖动：向上合并保留下行（扩张），向下保留上行（扩张）')
   assert.match(out, /const initialSplit\s*=\s*[^\n]+/, '横线拖动须取原分割比例判断方向')
+  assert.match(src, /for \(let si = 0; si < splits\.length; si\+\+\)/, '须渲染多条横线')
 })
 
 
@@ -1719,10 +1722,10 @@ test('竖线合并重分配：外缘消失均分 0.5、中间列消失均分中�
   const out = read('lib/client.js')
   assert.ok(out.includes('verticalRebalanceTarget'), '构建产物须包含 verticalRebalanceTarget')
   assert.ok(src.includes('startVerticalRebalance'), '须有竖线重分配动画入口')
-  assert.match(src, /const rebalance = verticalRebalanceTarget\(current, index, fraction, width\)/, '合并前须计算重分配目标')
-  assert.match(src, /const survivor = current\.length === 2 \? current\[index === 0 \? 1 : 0\] : null/, '须取未被删除的剩余竖线比例作为动画起点')
-  assert.match(src, /startVerticalRebalance\(survivor, rebalance\)/, '列消失后须触发竖线重分配动画')
-  assert.match(src, /const duration = 280[\s\S]{0,400}const finish = \(\) => \{[\s\S]{0,200}setVerticalAnim\(null\)[\s\S]{0,200}moveVertical\(0, to\[0\]\)/, '动画 280ms 结束后须提交目标比例')
+  assert.match(src, /const target = verticalRebalanceTarget\(current, index, fraction, width\)/, '合并前须计算重分配目标')
+  assert.match(src, /const from = current\.filter\(\(_, i\) => i !== index\)/, '须取删线后的剩余竖线比例作为动画起点')
+  assert.match(src, /startVerticalRebalance\(from, target\)/, '列消失后须触发竖线重分配动画')
+  assert.match(src, /const duration = 280[\s\S]{0,400}const finish = \(\) => \{[\s\S]{0,300}setVerticalAnim\(null\)[\s\S]{0,300}setVertical\(to\)/, '动画 280ms 结束后须提交目标比例数组')
   assert.match(src, /const verticalLayout = verticalAnim && Array\.isArray\(verticalAnim\.value\) && verticalAnim\.value\.length === vertical\.length \? verticalAnim\.value : vertical/, '列宽/竖线渲染须使用动画中的临时数组比例')
   assert.match(src, /columnWidths\(verticalLayout\)/, '列宽须由动画比例计算')
   assert.match(src, /const fraction = dragged \? preview\.fraction : verticalLayout\[i\]/, '竖线位置须由动画比例计算')
@@ -1734,7 +1737,7 @@ test('新增列同步压缩既有列：右侧新列 + 既有列按 fraction 同�
   const src = read('src/ui.mjs')
   const out = read('lib/client.js')
   assert.ok(out.includes('canAddVerticalCompressed'), '构建产物须包含 canAddVerticalCompressed')
-  assert.match(src, /if \(!canAddVerticalCompressed\(current, fraction, width\)\) return/, '新增列须用压缩合法性检查')
+  assert.match(src, /if \(!canAddVerticalCompressed\(current, fraction, width, \{ maxVertical: MAX_VERTICAL \}\)\) return/, '新增列须用压缩合法性检查')
   assert.match(src, /const from = \[\.\.\.current, 1\]/, '新增列动画起点须把新列放在右缘（第三条边界=1）')
   assert.match(src, /const to = \[\.\.\.current\.map\(v => v \* fraction\), fraction\]/, '新增列动画终点须按 fraction 压缩既有列并追加新边界')
   assert.match(src, /addVertical\(fraction\)[\s\S]{0,120}startVerticalAnimation\(from, to, 'none'\)/, '提交新列后须启动压缩动画')
@@ -1771,4 +1774,22 @@ test('历史导航：被其它窗格占用的会话提示加红框闪三下，�
   assert.ok(LOCALES.zh.histInOtherPane && LOCALES.en.histInOtherPane, 'zh/en 须有占用提示词条')
   assert.ok(src.includes('histInOtherPane'), 'UI 须消费占用提示词条')
   assert.ok(/notify\(/.test(src), '须调用控制器 notify 显示提示')
+})
+
+
+test('多横线（每列最多 5 条）与极窄列标题栏自适应静态断言', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  assert.match(src, /import \{[^}]*MAX_HORIZONTAL[^}]*\} from '\.\/core\.mjs'/, 'UI 须从 core 引入 MAX_HORIZONTAL')
+  assert.match(src, /splits\.length < MAX_HORIZONTAL/, '横线控制点须按每列 5 条上限隐藏')
+  assert.match(src, /if \(splits\.length >= MAX_HORIZONTAL\) return/, '新增横线提交前须检查每列 5 条上限')
+  assert.match(src, /horizontalDropAction\(splits, splitIndex, fraction, height\)/, '横线拖动须按 splits + splitIndex 判定')
+  assert.match(src, /removeHorizontal\(colIndex, splitIndex, fraction < base \? 1 : 0\)/, '多横线删除须传 splitIndex 与保留方向')
+  assert.match(src, /moveHorizontal\(colIndex, splitIndex, result\.fraction\)/, '多横线移动须传 splitIndex')
+  assert.match(src, /key: 'hline-' \+ col \+ '-' \+ si/, '多条横线须有独立 key')
+  assert.match(out, /dss-column\[data-compact="true"\] \.dss-title/, '构建产物须含极窄列隐藏标题的规则')
+  assert.match(out, /dss-column\[data-narrow="true"\] \.dss-hist-nav/, '构建产物须含极窄列隐藏历史导航的规则')
+  assert.ok(src.includes("el.setAttribute('data-compact', 'true')"), '测量须按列宽写入 data-compact')
+  assert.ok(src.includes("el.setAttribute('data-narrow', 'true')"), '测量须按列宽写入 data-narrow')
+  assert.match(src, /setVertical\(to\)/, 'N 列合并重分配动画收尾须提交目标数组')
 })

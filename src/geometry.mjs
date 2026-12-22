@@ -30,9 +30,16 @@ export function columnWidths(vertical) {
   return widths
 }
 
-// 一列内两格的高度比例
-export function cellHeights(split) {
-  return split === null ? [1] : [split, 1 - split]
+// 一列内各格的高度比例：splits 为横线比例数组（空数组/非法 → [1]；兼容旧单值 number）
+export function cellHeights(splits) {
+  let list
+  if (Array.isArray(splits)) list = splits.filter(v => typeof v === 'number' && Number.isFinite(v))
+  else if (typeof splits === 'number' && Number.isFinite(splits)) list = [splits]
+  else list = []
+  const b = [0, ...list, 1]
+  const out = []
+  for (let i = 0; i < b.length - 1; i++) out.push(b[i + 1] - b[i])
+  return out
 }
 
 // 竖线允许的活动范围（按像素最小列宽换算成比例）
@@ -43,10 +50,14 @@ export function verticalMinMax(vertical, index, widthPx, minPanePx = 120) {
   return { min: left + minPanePx / widthPx, max: right - minPanePx / widthPx }
 }
 
-// 横线允许的活动范围（按像素最小行高换算成比例）
-export function horizontalMinMax(heightPx, minPanePx = 80) {
+// 横线允许的活动范围（按像素最小行高换算成比例）：splits 为当前横线数组，index 为被拖横线索引。
+export function horizontalMinMax(splits, index, heightPx, minPanePx = 80) {
+  if (!Array.isArray(splits) || !Number.isInteger(index) || index < 0 || index >= splits.length) return { min: 0, max: 0 }
   if (!Number.isFinite(heightPx) || heightPx <= 0) return { min: 0, max: 0 }
-  return { min: minPanePx / heightPx, max: 1 - minPanePx / heightPx }
+  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 80
+  const left = index === 0 ? 0 : splits[index - 1]
+  const right = index === splits.length - 1 ? 1 : splits[index + 1]
+  return { min: left + min / heightPx, max: right - min / heightPx }
 }
 
 // 能否在 fraction 处新增竖线：
@@ -72,12 +83,29 @@ export function canAddVertical(vertical, fraction, widthPx, { minPanePx = 120, e
   return true
 }
 
-// 能否在 fraction 处新增横线：fraction 有效，且距 0/1 的像素距离 ≥ max(edgePx, minPanePx)
-export function canAddHorizontal(fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
+// 能否在 fraction 处新增横线：
+// fraction 有效且不落在边界/已有横线上；距 0/1 与每条已有横线像素距离 ≥ edgePx；
+// 落入的行上下两侧（按该行当前边界算）距离均 ≥ minPanePx。
+export function canAddHorizontal(splits, fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
+  if (!Array.isArray(splits)) return false
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return false
   if (!Number.isFinite(heightPx) || heightPx <= 0) return false
-  const threshold = Math.max(edgePx, minPanePx)
-  return fraction * heightPx >= threshold && (1 - fraction) * heightPx >= threshold
+  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 80
+  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) && edgePx >= 0 ? edgePx : 24
+  const eps = 1e-9
+  const b = [0, ...splits, 1]
+  for (let i = 0; i < b.length; i++) {
+    if (fraction === b[i]) return false
+    if (Math.abs(fraction - b[i]) * heightPx < edge - eps) return false
+  }
+  let row = -1
+  for (let i = 0; i < b.length - 1; i++) {
+    if (b[i] < fraction && fraction < b[i + 1]) { row = i; break }
+  }
+  if (row === -1) return false
+  if ((fraction - b[row]) * heightPx < min - eps) return false
+  if ((b[row + 1] - fraction) * heightPx < min - eps) return false
+  return true
 }
 
 // 拖动已有竖线的释放判定：
@@ -98,14 +126,19 @@ export function verticalDropAction(vertical, index, fraction, widthPx, { minPane
 }
 
 // 拖动已有横线的释放判定：
-// fraction 无效 → none；距 0/1 像素距离 ≤ edgePx → remove；
+// index/splits/fraction 无效 → none；距 0/1 或相邻横线像素距离 ≤ edgePx → remove；
 // 否则按 horizontalMinMax 夹紧；min > max → none；min === max 时允许 move 到唯一合法值。
-export function horizontalDropAction(fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
+export function horizontalDropAction(splits, index, fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
+  if (!Array.isArray(splits) || !Number.isInteger(index) || index < 0 || index >= splits.length) return { action: 'none' }
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return { action: 'none' }
   if (!Number.isFinite(heightPx) || heightPx <= 0) return { action: 'none' }
+  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) && edgePx >= 0 ? edgePx : 24
   // 距 0/1 像素距离 ≤ edgePx 视为拖到边 → remove（等于 edgePx 也移除，用小于等于）
-  if (fraction * heightPx <= edgePx || (1 - fraction) * heightPx <= edgePx) return { action: 'remove' }
-  const { min, max } = horizontalMinMax(heightPx, minPanePx)
+  const eps = 1e-9
+  if (fraction * heightPx <= edge + eps || (1 - fraction) * heightPx <= edge + eps) return { action: 'remove' }
+  if (index - 1 >= 0 && Math.abs(fraction - splits[index - 1]) * heightPx <= edge + eps) return { action: 'remove' }
+  if (index + 1 < splits.length && Math.abs(fraction - splits[index + 1]) * heightPx <= edge + eps) return { action: 'remove' }
+  const { min, max } = horizontalMinMax(splits, index, heightPx, minPanePx)
   if (min > max) return { action: 'none' }
   return { action: 'move', fraction: clamp(fraction, min, max) }
 }
@@ -177,27 +210,44 @@ export function focusPaneRect(viewportWidth, viewportHeight, margin = 30) {
 }
 
 
-// 竖线拖到外缘或与相邻竖线重合、导致一列消失时，剩余唯一竖线的重分配目标：
-// - 3 列（2 根竖线）拉掉外侧列 → 剩余两列均分空间，目标 0.5；
-// - 3 列两根竖线重合、中间列消失 → 中间腾出的空间均分给左右，目标为两线原位置中点；
-// - 其它情况（非 2 根竖线/非法参数）返回 null。
+// 竖线拖到外缘或与相邻竖线重合、导致一列消失时，剩余竖线的重分配目标（返回目标 vertical 数组；无需重分配返回 null）：
+// - 拖最左线到左缘 / 最右线到右缘（外缘列消失）→ 剩余列均分空间：[1/k, 2/k, ..., (k-1)/k]（删前 k 根线）；
+// - 拖一条线与相邻线重合（中间列消失）→ 删除被拖线，保留相邻线并移到两线中点（其两侧列平分原列空间）；
+// - 其它情况（<2 根线/非法参数）返回 null。
 export function verticalRebalanceTarget(vertical, index, fraction, widthPx, { edgePx = 24 } = {}) {
-  if (!Array.isArray(vertical) || vertical.length !== 2) return null
-  if (index !== 0 && index !== 1) return null
-  if (typeof fraction !== 'number' || !Number.isFinite(fraction)) return null
+  if (!Array.isArray(vertical) || vertical.length < 2) return null
+  if (!Number.isInteger(index) || index < 0 || index >= vertical.length) return null
+  if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0 || fraction > 1) return null
   if (typeof widthPx !== 'number' || !Number.isFinite(widthPx) || widthPx <= 0) return null
-  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) ? edgePx : 24
-  if (index === 0 && fraction * widthPx <= edge) return 0.5
-  if (index === 1 && (1 - fraction) * widthPx <= edge) return 0.5
-  return (vertical[0] + vertical[1]) / 2
+  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) && edgePx >= 0 ? edgePx : 24
+  const n = vertical.length
+  const even = () => {
+    const out = []
+    for (let i = 1; i <= n - 1; i++) out.push(i / n)
+    return out
+  }
+  if (index === 0 && fraction * widthPx <= edge) return even()
+  if (index === n - 1 && (1 - fraction) * widthPx <= edge) return even()
+  let other = -1
+  if (index > 0 && Math.abs(fraction - vertical[index - 1]) * widthPx <= edge) other = index - 1
+  else if (index + 1 < n && Math.abs(fraction - vertical[index + 1]) * widthPx <= edge) other = index + 1
+  if (other === -1) return null
+  const mid = (vertical[index] + vertical[other]) / 2
+  const result = vertical.filter((_, i) => i !== index)
+  const survivorIndex = other > index ? other - 1 : other
+  result[survivorIndex] = mid
+  for (let i = 1; i < result.length; i++) {
+    if (!(result[i - 1] < result[i])) return null
+  }
+  return result
 }
 
 
 // 新增列时压缩既有列的合法性检查：
 // 新列占右侧 [fraction, 1]，既有列按 fraction 同比例压缩；
 // 要求压缩后每一列都 ≥ minPanePx（默认 120px），避免出现亚像素/不可用列。
-export function canAddVerticalCompressed(vertical, fraction, widthPx, { minPanePx = 120 } = {}) {
-  if (!Array.isArray(vertical) || vertical.length >= 2) return false
+export function canAddVerticalCompressed(vertical, fraction, widthPx, { minPanePx = 120, maxVertical = Infinity } = {}) {
+  if (!Array.isArray(vertical) || vertical.length >= maxVertical) return false
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return false
   if (typeof widthPx !== 'number' || !Number.isFinite(widthPx) || widthPx <= 0) return false
   const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 120

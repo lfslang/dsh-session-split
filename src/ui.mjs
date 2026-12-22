@@ -1,6 +1,6 @@
 // session-split 客户端 UI：动态分割布局、拖动分割线/控制点、格头与会话选择器、共用输入框测量。
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
-import { MAX_VERTICAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
+import { MAX_VERTICAL, MAX_HORIZONTAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
 import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
 import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle, paneHistoryNext, paneHistoryPick, paneHistoryMove } from './picker.mjs'
 
@@ -313,6 +313,7 @@ export const UI_CSS = `
 .dss-pane-header-edge {
   padding-right: calc(var(--dss-split-space, 96px) + 10px);
 }
+
 .dss-pane[data-flash="true"] {
   animation: dss-pane-flash 0.8s ease-in-out 3;
 }
@@ -1164,6 +1165,19 @@ body.dss-focus-active [role="tooltip"] {
   font-size: 13px;
   box-sizing: border-box;
 }
+/* 极窄列标题栏自适应（列宽由 measure 写入 data-compact / data-narrow） */
+.dss-column[data-compact="true"] .dss-pane-header {
+  gap: 3px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.dss-column[data-compact="true"] .dss-title { display: none; }
+.dss-column[data-compact="true"] .dss-status-label { display: none; }
+.dss-column[data-compact="true"] .dss-pane-header-edge { padding-right: 4px; }
+.dss-column[data-narrow="true"] .dss-hist-nav { display: none; }
+@media (max-width: 1023px) {
+  .dss-column[data-compact="true"] .dss-pane-header { padding-left: 38px; }
+}
 `
 
 const DSS_HEADER_STYLE_KEYS = {
@@ -1175,7 +1189,7 @@ const DSS_HEADER_STYLE_KEYS = {
 }
 
 // 空布局 fallback：只读，避免每渲染新建对象触发下游无谓重渲染。
-const EMPTY_COLUMNS = [{ split: null, sessions: [null] }]
+const EMPTY_COLUMNS = [{ splits: [], sessions: [null] }]
 const EMPTY_VERTICAL = []
 const EMPTY_ACTIVE = { col: 0, row: 0 }
 const EMPTY_REFS = new Map()
@@ -1332,6 +1346,7 @@ export function SessionSplitRoot(props) {
     useSplit,
     addVertical,
     moveVertical,
+    setVertical,
     removeVertical,
     addHorizontal,
     moveHorizontal,
@@ -1662,13 +1677,14 @@ export function SessionSplitRoot(props) {
       : Date.now()
     const same = from.every((v, i) => Math.abs(v - to[i]) < 0.0001)
     if (same || reduceMotion()) {
-      if (commit === 'move' && from.length === 1 && typeof moveVertical === 'function') moveVertical(0, to[0])
+      if (commit === 'set' && typeof setVertical === 'function' && to.length > 0) setVertical(to)
+      else if (commit === 'move' && from.length === 1 && typeof moveVertical === 'function') moveVertical(0, to[0])
       setVerticalAnim(null)
       return
     }
-    setVerticalAnim({ from: [...from], to: [...to], value: [...from], startedAt: now, commit: commit === 'move' ? 'move' : 'none' })
+    setVerticalAnim({ from: [...from], to: [...to], value: [...from], startedAt: now, commit: commit === 'set' ? 'set' : (commit === 'move' ? 'move' : 'none') })
   }
-  const startVerticalRebalance = (from, to) => startVerticalAnimation([from], [to], 'move')
+  const startVerticalRebalance = (from, to) => startVerticalAnimation(from, to, 'set')
 
   const vertical = Array.isArray(verticalState) ? verticalState : EMPTY_VERTICAL
   const rawColumns = Array.isArray(columnsState) && columnsState.length > 0 ? columnsState : null
@@ -1865,7 +1881,8 @@ export function SessionSplitRoot(props) {
     let cancelled = false
     const finish = () => {
       setVerticalAnim(null)
-      if (commit === 'move' && typeof moveVertical === 'function' && to.length === 1) moveVertical(0, to[0])
+      if (commit === 'set' && typeof setVertical === 'function') setVertical(to)
+      else if (commit === 'move' && typeof moveVertical === 'function' && to.length === 1) moveVertical(0, to[0])
     }
     const tick = (now) => {
       if (cancelled) return
@@ -1922,6 +1939,15 @@ export function SessionSplitRoot(props) {
       if (disposed) return
       try {
         const rect = root.getBoundingClientRect()
+        // 极窄列标题栏自适应：compact 隐藏文字，narrow 再隐藏历史导航，避免按钮溢出。
+        try {
+          const colEls = root.querySelectorAll('.dss-column')
+          for (const el of colEls) {
+            const cw = el.getBoundingClientRect().width
+            if (cw > 0 && cw < 220) el.setAttribute('data-compact', 'true'); else el.removeAttribute('data-compact')
+            if (cw > 0 && cw < 160) el.setAttribute('data-narrow', 'true'); else el.removeAttribute('data-narrow')
+          }
+        } catch {}
         const fixedCB = fixedCBRef.current
         let base
         if (fixedCB) {
@@ -2418,10 +2444,10 @@ export function SessionSplitRoot(props) {
         if (!result || result.action === 'none') return
         const initialVertical = typeof vertical[index] === 'number' ? vertical[index] : fraction
         if (result.action === 'remove') {
-          const rebalance = verticalRebalanceTarget(current, index, fraction, width)
-          const survivor = current.length === 2 ? current[index === 0 ? 1 : 0] : null
+          const target = verticalRebalanceTarget(current, index, fraction, width)
           removeVertical(index, fraction < initialVertical ? 'right' : 'left')
-          if (rebalance !== null && typeof survivor === 'number') startVerticalRebalance(survivor, rebalance)
+          const from = current.filter((_, i) => i !== index)
+          if (Array.isArray(target) && target.length === from.length) startVerticalRebalance(from, target)
         } else if (result.action === 'move') moveVertical(index, result.fraction)
       },
     })
@@ -2447,7 +2473,7 @@ export function SessionSplitRoot(props) {
         if (current.length >= MAX_VERTICAL) return
         const latest = getRect()
         const width = latest && latest.width > 0 ? latest.width : rect.width
-        if (!canAddVerticalCompressed(current, fraction, width)) return
+        if (!canAddVerticalCompressed(current, fraction, width, { maxVertical: MAX_VERTICAL })) return
         const from = [...current, 1]
         const to = [...current.map(v => v * fraction), fraction]
         if (typeof addVertical === 'function') addVertical(fraction)
@@ -2456,7 +2482,7 @@ export function SessionSplitRoot(props) {
     })
   }
 
-  const onHorizontalLineDown = (e, colIndex) => {
+  const onHorizontalLineDown = (e, colIndex, splitIndex) => {
     const colEl = e.currentTarget && e.currentTarget.parentElement ? e.currentTarget.parentElement : null
     const getRect = () => {
       if (!colEl || typeof colEl.getBoundingClientRect !== 'function') return null
@@ -2464,22 +2490,30 @@ export function SessionSplitRoot(props) {
     }
     const rect = getRect()
     if (!rect || !(rect.height > 0)) return
+    const initialCol = columns[colIndex]
+    const initialSplits = initialCol && Array.isArray(initialCol.splits) ? initialCol.splits : []
+    const initialSplit = typeof initialSplits[splitIndex] === 'number' ? initialSplits[splitIndex] : null
     beginDrag(e, {
       axis: 'y',
       kind: 'horizontal',
-      index: null,
+      index: splitIndex,
       col: colIndex,
       rect,
       getRect: getRect,
-      initialFraction: null,
+      initialFraction: initialSplit,
       commit: (fraction) => {
         const latest = getRect()
         const height = latest && latest.height > 0 ? latest.height : rect.height
-        const result = horizontalDropAction(fraction, height)
+        const liveCol = liveRef.current && Array.isArray(liveRef.current.columns)
+          ? liveRef.current.columns[colIndex]
+          : null
+        const splits = liveCol && Array.isArray(liveCol.splits) ? liveCol.splits : initialSplits
+        if (typeof splits[splitIndex] !== 'number') return
+        const result = horizontalDropAction(splits, splitIndex, fraction, height)
         if (!result || result.action === 'none') return
-        const initialSplit = columns[colIndex] && typeof columns[colIndex].split === 'number' ? columns[colIndex].split : fraction
-        if (result.action === 'remove') removeHorizontal(colIndex, fraction < initialSplit ? 1 : 0)
-        else if (result.action === 'move') moveHorizontal(colIndex, result.fraction)
+        const base = typeof splitIndex === 'number' && typeof splits[splitIndex] === 'number' ? splits[splitIndex] : fraction
+        if (result.action === 'remove') removeHorizontal(colIndex, splitIndex, fraction < base ? 1 : 0)
+        else if (result.action === 'move') moveHorizontal(colIndex, splitIndex, result.fraction)
       },
     })
   }
@@ -2504,10 +2538,11 @@ export function SessionSplitRoot(props) {
         const col = liveRef.current && liveRef.current.columns
           ? liveRef.current.columns[colIndex]
           : null
-        if (col && col.split !== null) return
+        const splits = col && Array.isArray(col.splits) ? col.splits : []
+        if (splits.length >= MAX_HORIZONTAL) return
         const latest = getRect()
         const height = latest && latest.height > 0 ? latest.height : rect.height
-        if (canAddHorizontal(fraction, height)) addHorizontal(colIndex, fraction)
+        if (canAddHorizontal(splits, fraction, height)) addHorizontal(colIndex, fraction)
       },
     })
   }
@@ -3141,12 +3176,12 @@ export function SessionSplitRoot(props) {
   const widths = columnWidths(verticalLayout)
   const columnNodes = []
   for (let col = 0; col < columns.length; col++) {
-    const column = columns[col] || { split: null, sessions: [null] }
+    const column = columns[col] || { splits: [], sessions: [null] }
     const sessionsArr = Array.isArray(column.sessions) && column.sessions.length > 0
       ? column.sessions
       : [null]
-    const split = typeof column.split === 'number' ? column.split : null
-    const heights = cellHeights(split)
+    const splits = Array.isArray(column.splits) ? column.splits : []
+    const heights = cellHeights(splits)
     const paneNodes = []
     for (let row = 0; row < sessionsArr.length; row++) {
       const height = typeof heights[row] === 'number' ? heights[row] : 1
@@ -3163,28 +3198,29 @@ export function SessionSplitRoot(props) {
       }
     }
     const extra = []
-    if (split !== null) {
-      const dragged = !!(preview && preview.kind === 'horizontal' && preview.col === col)
-      const fraction = dragged ? preview.fraction : split
+    for (let si = 0; si < splits.length; si++) {
+      const dragged = !!(preview && preview.kind === 'horizontal' && preview.col === col && preview.index === si)
+      const fraction = dragged ? preview.fraction : splits[si]
       extra.push(dssEl('div', {
-        key: 'hline-' + col,
+        key: 'hline-' + col + '-' + si,
         className: 'dss-hline',
         role: 'separator',
         'aria-orientation': 'horizontal',
         'aria-label': dssLabel(t, 'splitHandle'),
         'data-dragging': dragged ? 'true' : undefined,
         style: { top: (fraction * 100) + '%' },
-        onPointerDown: (e) => onHorizontalLineDown(e, col),
+        onPointerDown: (e) => onHorizontalLineDown(e, col, si),
       }))
-    } else {
-      if (preview && preview.kind === 'new-horizontal' && preview.col === col) {
-        extra.push(dssEl('div', {
-          key: 'hline-preview-' + col,
-          className: 'dss-hline',
-          'data-preview': 'true',
-          style: { top: (preview.fraction * 100) + '%' },
-        }))
-      }
+    }
+    if (preview && preview.kind === 'new-horizontal' && preview.col === col) {
+      extra.push(dssEl('div', {
+        key: 'hline-preview-' + col,
+        className: 'dss-hline',
+        'data-preview': 'true',
+        style: { top: (preview.fraction * 100) + '%' },
+      }))
+    }
+    if (splits.length < MAX_HORIZONTAL) {
       extra.push(dssEl('div', {
         key: 'hhandle-' + col,
         className: 'dss-hhandle',

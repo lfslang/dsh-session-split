@@ -122,9 +122,9 @@ test('pickerOptionId/pickerListId 生成稳定 DOM id', () => {
 
 test('otherCellSessionIds：返回其它格的非空 session id（同列另一行也算其它格）并去重', () => {
   const columns = [
-    { split: null, sessions: ['a', null] },
-    { split: 0.5, sessions: ['a', 'b'] },
-    { split: null, sessions: [null, undefined, '', 'c'] },
+    { splits: [], sessions: ['a', null] },
+    { splits: [0.5], sessions: ['a', 'b'] },
+    { splits: [], sessions: [null, undefined, '', 'c'] },
   ]
   assert.deepEqual(otherCellSessionIds(columns, 0, 0), ['a', 'b', 'c'])
   // 从 col1 row0 看：col1 row1 的 b 是其它格；col0 的 a 与 col2 的 c 也是
@@ -132,16 +132,16 @@ test('otherCellSessionIds：返回其它格的非空 session id（同列另一�
   // 从 col1 row1 看：排除当前格 b，保留 col1 row0 的 a
   assert.deepEqual(otherCellSessionIds(columns, 1, 1), ['a', 'c'])
   // 仅当前格有会话 → 空
-  assert.deepEqual(otherCellSessionIds([{ split: null, sessions: ['x'] }], 0, 0), [])
+  assert.deepEqual(otherCellSessionIds([{ splits: [], sessions: ['x'] }], 0, 0), [])
   // 空格/非法输入
-  assert.deepEqual(otherCellSessionIds([{ split: null, sessions: [null, undefined, ''] }], 0, 0), [])
+  assert.deepEqual(otherCellSessionIds([{ splits: [], sessions: [null, undefined, ''] }], 0, 0), [])
   assert.deepEqual(otherCellSessionIds([], 0, 0), [])
   assert.deepEqual(otherCellSessionIds(null, 0, 0), [])
 })
 
 test('otherCellSessionIds：重复会话 id 只返回一次', () => {
   assert.deepEqual(otherCellSessionIds([
-    { split: null, sessions: ['x'] },
+    { splits: [], sessions: ['x'] },
     { split: null, sessions: ['x', 'x', 'y'] },
   ], 0, 0), ['x', 'y'])
 })

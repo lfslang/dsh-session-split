@@ -445,6 +445,11 @@ export function createController(deps) {
     withCoreChange(s => core.moveVertical(s, index, fraction))
   }
 
+  // 整组替换竖线比例：用于多列合并重分配动画收尾（N 列兼容）。
+  function setVertical(vertical) {
+    withCoreChange(s => core.setVertical(s, vertical))
+  }
+
   // 合并关闭窗格后，若宿主主会话已不在任何格中（被关闭列/行正是宿主当前会话），
   // 把宿主主会话切到仍可见的会话，避免浏览器标题/侧栏高亮停留在已关闭会话，
   // 也避免随后从左侧列表点该会话时因“主会话未变化”而无法重新显示。
@@ -493,13 +498,13 @@ export function createController(deps) {
     withCoreChange(s => core.addHorizontal(s, col, fraction))
   }
 
-  function moveHorizontal(col, fraction) {
-    withCoreChange(s => core.moveHorizontal(s, col, fraction))
+  function moveHorizontal(col, splitIndex, fraction) {
+    withCoreChange(s => core.moveHorizontal(s, col, splitIndex, fraction))
   }
 
-  function removeHorizontal(col, keepRow) {
+  function removeHorizontal(col, splitIndex, keepRow) {
     if (disposed) return
-    const next = core.removeHorizontal(state, col, keepRow)
+    const next = core.removeHorizontal(state, col, splitIndex, keepRow)
     if (next === state) return
     state = next
     const openError = syncHostMainToVisibleSession()
@@ -665,6 +670,7 @@ export function createController(deps) {
       dismissNotice,
       notify,
       moveVertical,
+      setVertical,
       removeVertical,
       addHorizontal,
       moveHorizontal,

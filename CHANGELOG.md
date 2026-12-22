@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 — 2026-12-22
+
+- **布局上限升级：竖线最多 5 条（6 列）、每列横线最多 5 条（6 行），总计最多 36 格**（原 2 条竖线 × 每列 1 条横线 = 6 格）。列状态结构由 `{ split, sessions }` 升级为 `{ splits: number[], sessions }`（状态 `version: 2`）；`parseState` 自动迁移旧 `version: 1` 存储（`split` → `splits`），旧布局与会话不丢。
+- 多横线交互：每列可反复拖动上边缘控制点插入横线（在现有行内按比例插入，原行上方保留会话、下方新增空行；插入后 splits 自动排序），每列满 5 条后控制点隐藏并拒绝新增；可拖动任意一条横线调整比例，或拖到边缘/相邻横线处删除并合并（相邻上下两行合并、保留面积增加侧会话，active 行号同步）。
+- 合并重分配推广到 N 列：拖竖线到外缘使外侧列消失时，剩余 N 列均分空间（均分比例数组动画）；拖线与相邻线重合使中间列消失时，仅将被删除的线与相邻线合并到两线中点，其余竖线保持不动；280ms ease-out 动画收尾通过新增的 `setVertical` 动作整组提交。
+- 极窄列标题栏自适应（列宽 <220px 隐藏标题文字/状态文字并压缩内边距；<160px 再隐藏历史导航按钮；实测 6 列 36 格下标题栏无水平溢出）。
+- 最小窗格仍为 120px 宽 / 80px 高；几何函数新增/调整：`cellHeights(splits)`、`horizontalMinMax(splits,index,...)`、`canAddHorizontal(splits,fraction,...)`、`horizontalDropAction(splits,index,fraction,...)`、`verticalRebalanceTarget(...)` 返回目标竖线数组、`canAddVerticalCompressed` 支持 `maxVertical`。
+- 测试：新增 core v2 解析/迁移、多横线插入删除、36 格上限、N 列重分配、setVertical、UI 静态断言等；`npm test` 261 项全部通过；headless Chrome 真实页面验证默认布局、36 格渲染、加横线/加列/删横线、3/4 列合并重分配与 v1 迁移，控制台零报错。
+- 同步更新 `VERSION_LOG.md`、README/GUIDE 与市场索引为 v0.4.0。
+
 ## 0.3.92 — 2026-12-22
 
 - 窗格历史会话导航（首个候选版本号 0.3.91 因 npm「已暂存版本」保护无法重发、已撤下，故顺延为 0.3.92）：标题栏右端新增「上一个/下一个会话」左右箭头，按窗格记录显示过的会话（每窗格封顶 12 步；历史只存会话 id、不 retain 引用，开销极小）；已归档/删除会话自动跳过，无步时按钮禁用。

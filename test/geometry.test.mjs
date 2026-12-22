@@ -1,6 +1,7 @@
 // Task 1b：几何与拖动纯函数测试。规则来源：.workflow/task-1b-brief.md（数值原文照抄）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+const approx = (a, b) => Math.abs(a - b) < 1e-9
 import { clamp, boundaries, columnWidths, cellHeights, verticalMinMax, horizontalMinMax, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from '../src/geometry.mjs'
 
 test('clamp', () => {
@@ -28,8 +29,13 @@ test('columnWidths', () => {
 
 test('cellHeights', () => {
   assert.deepEqual(cellHeights(null), [1])
+  assert.deepEqual(cellHeights([]), [1])
   assert.deepEqual(cellHeights(0.4), [0.4, 0.6])
   assert.deepEqual(cellHeights(0.5), [0.5, 0.5])
+  assert.deepEqual(cellHeights([0.4]), [0.4, 0.6])
+  const h = cellHeights([0.2, 0.5, 0.8])
+  assert.equal(h.length, 4)
+  ;[0.2, 0.3, 0.3, 0.2].forEach((v, i) => assert.ok(approx(h[i], v)))
 })
 
 test('verticalMinMax', () => {
@@ -45,9 +51,14 @@ test('verticalMinMax', () => {
 })
 
 test('horizontalMinMax', () => {
-  assert.deepEqual(horizontalMinMax(400), { min: 0.2, max: 0.8 })
-  assert.deepEqual(horizontalMinMax(400, 80), { min: 0.2, max: 0.8 })
-  assert.deepEqual(horizontalMinMax(200), { min: 0.4, max: 0.6 })
+  assert.deepEqual(horizontalMinMax([0.5], 0, 400), { min: 0.2, max: 0.8 })
+  assert.deepEqual(horizontalMinMax([0.5], 0, 400, 80), { min: 0.2, max: 0.8 })
+  assert.deepEqual(horizontalMinMax([0.5], 0, 200), { min: 0.4, max: 0.6 })
+  const hm0 = horizontalMinMax([0.2, 0.6], 0, 500)
+  assert.ok(approx(hm0.min, 0.16) && approx(hm0.max, 0.44))
+  const hm1 = horizontalMinMax([0.2, 0.6], 1, 500)
+  assert.ok(approx(hm1.min, 0.36) && approx(hm1.max, 0.84))
+  assert.deepEqual(horizontalMinMax([], 0, 400), { min: 0, max: 0 })
 })
 
 test('canAddVertical：空布局中间可加、贴边不可加', () => {
@@ -89,21 +100,27 @@ test('canAddVertical：自定义阈值', () => {
 })
 
 test('canAddHorizontal', () => {
-  assert.equal(canAddHorizontal(0.02, 400), false) // 0.02*400=8 < max(24,80)=80
-  assert.equal(canAddHorizontal(0.5, 400), true)
-  assert.equal(canAddHorizontal(0.25, 400), true) // 100px ≥ 80
-  assert.equal(canAddHorizontal(0.15, 400), false) // 60px < 80
-  assert.equal(canAddHorizontal(0.85, 400), false) // (1-0.85)*400=60 < 80
-  assert.equal(canAddHorizontal(0, 400), false)
-  assert.equal(canAddHorizontal(1, 400), false)
-  assert.equal(canAddHorizontal(0.5, 200), true) // 上下各 100px ≥ max(24,80)=80
+  assert.equal(canAddHorizontal([], 0.02, 400), false) // 0.02*400=8 < max(24,80)=80
+  assert.equal(canAddHorizontal([], 0.5, 400), true)
+  assert.equal(canAddHorizontal([], 0.25, 400), true) // 100px ≥ 80
+  assert.equal(canAddHorizontal([], 0.15, 400), false) // 60px < 80
+  assert.equal(canAddHorizontal([], 0.85, 400), false) // (1-0.85)*400=60 < 80
+  assert.equal(canAddHorizontal([], 0, 400), false)
+  assert.equal(canAddHorizontal([], 1, 400), false)
+  assert.equal(canAddHorizontal([], 0.5, 200), true) // 上下各 100px ≥ max(24,80)=80
+  // 多横线：已有 [0.5]，在 0.8 处加（距 0.5=120px、距 1=80px）→ true；在 0.5 处 → false
+  assert.equal(canAddHorizontal([0.5], 0.8, 400), true)
+  assert.equal(canAddHorizontal([0.5], 0.5, 400), false)
+  assert.equal(canAddHorizontal([0.2, 0.8], 0.5, 500), true)
+  assert.equal(canAddHorizontal([0.2, 0.4], 0.3, 1000), true) // 落入行内，两侧各 100px ≥ 80
+  assert.equal(canAddHorizontal([0.2, 0.4], 0.21, 1000), false) // 距 0.2 仅 10px < edgePx
 })
 
 test('canAddHorizontal：窄列（阈值取 max(edgePx,minPanePx)）', () => {
   // heightPx=200：max(24,80)=80；0.5 → 上下各 100px ≥ 80 → true
-  assert.equal(canAddHorizontal(0.5, 200), true)
+  assert.equal(canAddHorizontal([], 0.5, 200), true)
   // heightPx=100：0.5 → 上下各 50px < 80 → false
-  assert.equal(canAddHorizontal(0.5, 100), false)
+  assert.equal(canAddHorizontal([], 0.5, 100), false)
 })
 
 test('verticalDropAction：index 越界 → none', () => {
@@ -140,22 +157,30 @@ test('verticalDropAction：空间太小（min >= max）→ none', () => {
 })
 
 test('horizontalDropAction：贴边 → remove', () => {
-  assert.deepEqual(horizontalDropAction(0.05, 400), { action: 'remove' }) // 0.05*400=20 ≤ 24
-  assert.deepEqual(horizontalDropAction(0.95, 400), { action: 'remove' }) // (1-0.95)*400=20 ≤ 24
-  assert.deepEqual(horizontalDropAction(0.02, 400), { action: 'remove' })
+  assert.deepEqual(horizontalDropAction([0.5], 0, undefined, 400), { action: 'none' })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.05, 400), { action: 'remove' }) // 0.05*400=20 ≤ 24
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.95, 400), { action: 'remove' }) // (1-0.95)*400=20 ≤ 24
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.02, 400), { action: 'remove' })
+  // 多线：贴相邻线 → remove
+  assert.deepEqual(horizontalDropAction([0.2, 0.6], 0, 0.58, 500), { action: 'remove' }) // 距 0.6 10px ≤ 24
+  assert.deepEqual(horizontalDropAction([0.2, 0.6], 1, 0.22, 500), { action: 'remove' }) // 距 0.2 10px ≤ 24
 })
 
 test('horizontalDropAction：正常 → move 并夹紧', () => {
-  assert.deepEqual(horizontalDropAction(0.5, 400), { action: 'move', fraction: 0.5 })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.5, 400), { action: 'move', fraction: 0.5 })
   // min=0.2，max=0.8；0.9 夹到 0.8
-  assert.deepEqual(horizontalDropAction(0.9, 400), { action: 'move', fraction: 0.8 })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.9, 400), { action: 'move', fraction: 0.8 })
   // 无效 fraction → none
-  assert.deepEqual(horizontalDropAction(-0.1, 400), { action: 'none' })
+  assert.deepEqual(horizontalDropAction([0.5], 0, -0.1, 400), { action: 'none' })
+  // 多线：index 0 范围为 [0, splits[1]=0.6] → 0.5 夹到 0.6-0.16=0.44
+  const multiMove = horizontalDropAction([0.2, 0.6], 0, 0.5, 500)
+  assert.equal(multiMove.action, 'move')
+  assert.ok(approx(multiMove.fraction, 0.44))
 })
 
 test('horizontalDropAction：空间太小（min >= max）→ none', () => {
   // heightPx=100：min=0.8，max=0.2 → min>=max → none
-  assert.deepEqual(horizontalDropAction(0.5, 100), { action: 'none' })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.5, 100), { action: 'none' })
 })
 test('shouldDockTop：激活格中心在 root 中心下方才停靠顶部', () => {
   const root = { top: 0, bottom: 900 }
@@ -172,7 +197,7 @@ test('verticalMinMax/horizontalMinMax 非法尺寸 → {min:0,max:0}', () => {
     assert.deepEqual(verticalMinMax([0.5], 0, w), { min: 0, max: 0 })
   }
   for (const h of [0, NaN, Infinity, -100]) {
-    assert.deepEqual(horizontalMinMax(h), { min: 0, max: 0 })
+    assert.deepEqual(horizontalMinMax([0.5], 0, h), { min: 0, max: 0 })
   }
 })
 
@@ -181,7 +206,7 @@ test('verticalDropAction/horizontalDropAction 非法尺寸 → none', () => {
     assert.deepEqual(verticalDropAction([0.5], 0, 0.4, w), { action: 'none' })
   }
   for (const h of [0, NaN, Infinity, -100]) {
-    assert.deepEqual(horizontalDropAction(0.5, h), { action: 'none' })
+    assert.deepEqual(horizontalDropAction([0.5], 0, 0.5, h), { action: 'none' })
   }
 })
 
@@ -198,17 +223,17 @@ test('shouldDockTop NaN top → false', () => {
 
 test('dropAction fraction 恰等于 edgePx/width 时 remove', () => {
   assert.deepEqual(verticalDropAction([0.5], 0, 0.024, 1000), { action: 'remove' })
-  assert.deepEqual(horizontalDropAction(0.024, 1000), { action: 'remove' })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.024, 1000), { action: 'remove' })
 })
 
 test('dropAction min===max 时允许 move（两格恰为最小宽）', () => {
   assert.deepEqual(verticalDropAction([0.5], 0, 0.5, 240), { action: 'move', fraction: 0.5 })
-  assert.deepEqual(horizontalDropAction(0.5, 160), { action: 'move', fraction: 0.5 })
+  assert.deepEqual(horizontalDropAction([0.5], 0, 0.5, 160), { action: 'move', fraction: 0.5 })
 })
 
 test('canAdd 恰等于 edgePx 时允许', () => {
   assert.equal(canAddVertical([], 0.024, 1000, { edgePx: 24, minPanePx: 8 }), true)
-  assert.equal(canAddHorizontal(0.024, 1000, { edgePx: 24, minPanePx: 8 }), true)
+  assert.equal(canAddHorizontal([], 0.024, 1000, { edgePx: 24, minPanePx: 8 }), true)
 })
 
 test('canAddVertical/canAddHorizontal 非法尺寸 → false', () => {
@@ -216,7 +241,7 @@ test('canAddVertical/canAddHorizontal 非法尺寸 → false', () => {
     assert.equal(canAddVertical([], 0.5, w), false)
   }
   for (const h of [0, NaN, Infinity, -100]) {
-    assert.equal(canAddHorizontal(0.5, h), false)
+    assert.equal(canAddHorizontal([], 0.5, h), false)
   }
 })
 
@@ -328,16 +353,29 @@ test('focusPaneRect：四边各留 30px，小视口不为负，非法参数兜�
 })
 
 
-test('verticalRebalanceTarget：外缘消失均分到 0.5，中间列消失均分中列空间（两线中点）', () => {
-  assert.equal(verticalRebalanceTarget([0.3, 0.7], 0, 0, 1000), 0.5)
-  assert.equal(verticalRebalanceTarget([0.3, 0.7], 1, 1, 1000), 0.5)
-  assert.ok(Math.abs(verticalRebalanceTarget([0.2, 0.7], 0, 0.7, 1000) - 0.45) < 1e-9)
-  assert.ok(Math.abs(verticalRebalanceTarget([0.2, 0.7], 1, 0.2, 1000) - 0.45) < 1e-9)
-  assert.equal(verticalRebalanceTarget([0.2, 0.7], 0, 0.02, 1000), 0.5)
-  assert.equal(verticalRebalanceTarget([0.2, 0.7], 1, 0.98, 1000), 0.5)
+test('verticalRebalanceTarget：外缘消失剩余列均分，中间列消失相邻两线合并到中点', () => {
+  assert.deepEqual(verticalRebalanceTarget([0.3, 0.7], 0, 0, 1000), [0.5])
+  assert.deepEqual(verticalRebalanceTarget([0.3, 0.7], 1, 1, 1000), [0.5])
+  let rebal = verticalRebalanceTarget([0.2, 0.7], 0, 0.7, 1000)
+  assert.equal(rebal.length, 1); assert.ok(approx(rebal[0], 0.45))
+  rebal = verticalRebalanceTarget([0.2, 0.7], 1, 0.2, 1000)
+  assert.equal(rebal.length, 1); assert.ok(approx(rebal[0], 0.45))
+  assert.deepEqual(verticalRebalanceTarget([0.2, 0.7], 0, 0.02, 1000), [0.5])
+  assert.deepEqual(verticalRebalanceTarget([0.2, 0.7], 1, 0.98, 1000), [0.5])
   assert.equal(verticalRebalanceTarget([0.5], 0, 0, 1000), null)
   assert.equal(verticalRebalanceTarget([0.2, 0.7], 0, NaN, 1000), null)
   assert.equal(verticalRebalanceTarget([0.2, 0.7], 0, 0, 0), null)
+  // 多竖线：3 根线删外缘 → 剩余 3 列均分 [1/3, 2/3]
+  assert.deepEqual(verticalRebalanceTarget([0.2, 0.5, 0.8], 0, 0, 1000), [1 / 3, 2 / 3])
+  assert.deepEqual(verticalRebalanceTarget([0.2, 0.5, 0.8], 2, 1, 1000), [1 / 3, 2 / 3])
+  // 3 根线中间线撞右邻（0.5 → 0.8）→ 删 index=1，保留邻线到 (0.5+0.8)/2=0.65 → [0.2, 0.65]
+  rebal = verticalRebalanceTarget([0.2, 0.5, 0.8], 1, 0.79, 1000)
+  assert.equal(rebal.length, 2); assert.ok(approx(rebal[0], 0.2) && approx(rebal[1], 0.65))
+  // 3 根线中间线撞左邻（0.5 → 0.2）→ 删 index=1，保留左邻到 0.35 → [0.35, 0.8]
+  rebal = verticalRebalanceTarget([0.2, 0.5, 0.8], 1, 0.21, 1000)
+  assert.equal(rebal.length, 2); assert.ok(approx(rebal[0], 0.35) && approx(rebal[1], 0.8))
+  // 未到边缘/未撞邻线 → null
+  assert.equal(verticalRebalanceTarget([0.2, 0.5, 0.8], 1, 0.5, 1000), null)
 })
 
 
@@ -347,7 +385,9 @@ test('canAddVerticalCompressed：既有列按 fraction 压缩后每列 ≥120px'
   assert.equal(canAddVerticalCompressed([0.4], 0.25, 1120), false) // 压缩后 .1*1120=112 <120
   assert.equal(canAddVerticalCompressed([0.5], 0.9, 1120), false) // 新列 .1*1120=112 <120
   assert.equal(canAddVerticalCompressed([0.5], 0.5, 1120), true) // .25/.25/.5 → 280/280/560
-  assert.equal(canAddVerticalCompressed([0.3, 0.7], 0.5, 1120), false)
+  // 更压缩：4 列 .15/.2/.15/.5 在 1120px 下为 168/224/168/560，全部 ≥120 → true
+  assert.equal(canAddVerticalCompressed([0.3, 0.7], 0.5, 1120), true)
+  assert.equal(canAddVerticalCompressed([0.3, 0.7], 0.5, 1120, { maxVertical: 2 }), false)
   assert.equal(canAddVerticalCompressed([0.4], 0, 1120), false)
   assert.equal(canAddVerticalCompressed([0.4], 0.6, 0), false)
 })

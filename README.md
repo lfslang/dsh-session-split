@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-255%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-261%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -22,7 +22,7 @@ Tabs and windows only solve “open multiple sessions”; they do not solve “w
 
 ## Benefits
 
-- **Side by side, fewer switches**: up to 3 columns × 2 rows = 6 panes; read docs/code in one pane while another session executes a task.
+- **Side by side, fewer switches**: up to 5 vertical dividers and 5 horizontal dividers per column, i.e. up to 6 columns × 6 rows = 36 panes; read docs/code in one pane while another session executes a task.
 - **One shared composer, no mis-sends**: only the active pane shows the host-native composer; input follows the active pane, and there is always exactly one input area.
 - **Whole-pane floating as the base focus effect**: with multiple panes the active pane is raised to `z-index: 3`, the whole pane becomes a 10px-rounded card (Card style 8px), with a two-layer edge/highlight and a three-layer elevation shadow. Light theme uses page/inactive panes `#f0f0f3` (inactive panes at `opacity: 0.78` for gentle de-emphasis while staying readable) and pure white `#ffffff` for the active pane/header; dark theme uses `#3a3a40` for page/inactive panes and pure black `#000000` for the active pane/header. The active pane and composer always share the same surface, reinforcing “this is the live session and the input belongs to it”.
 - **White frame, no blue frame lines**: the active pane uses a white frame (1px inner outline on non-Card styles; a 3px rounded white frame on Card that starts above the title and wraps the whole pane including the title). The blue frame line is gone, together with any frame rotation/flow/color-changing animation.
@@ -145,13 +145,13 @@ Only the active pane shows the host-native composer; card and task/goal/queue do
 
 ![Annotated add-column compression](docs/images/split-add-en.png)
 
-Dragging the right-edge handle to fraction `f` scales all existing columns proportionally by `f` into `[0,f]` and appends a new empty column at `[f,1]` (inheriting the rightmost split); 280ms ease-out animation from `[old dividers...,1]` to `[old×f,f]` compresses both existing columns while the new column opens on the right; every compressed/new column must stay ≥120px; existing sessions and active column index are preserved. 2 columns `0.4/0.6` at `f=0.6` → `0.24/0.36/0.40`.
+Dragging the right-edge handle to fraction `f` scales all existing columns proportionally by `f` into `[0,f]` and appends a new empty column at `[f,1]` (inheriting the rightmost column's splits); 280ms ease-out animation from `[old dividers...,1]` to `[old×f,f]` compresses both existing columns while the new column opens on the right; every compressed/new column must stay ≥120px; existing sessions and active column index are preserved. 2 columns `0.4/0.6` at `f=0.6` → `0.24/0.36/0.40`.
 
 ### Vertical merge: space redistribution
 
 ![Annotated vertical merge redistribution](docs/images/split-merge-en.png)
 
-- Outer column gone (left line fully left / right line fully right): remaining two columns split evenly; surviving divider animates to `0.5` over 280ms ease-out;
+- Outer column gone (leftmost line fully left / rightmost line fully right): remaining k columns split evenly (`[1/k, 2/k, …, (k-1)/k]`, e.g. two remaining columns → `0.5`);
 - Middle column gone (dividers coincide; left rightward / right leftward): middle space is split evenly between left/right; surviving divider animates to the midpoint `(v1+v2)/2` (example `0.2/0.7 → 0.45 → 45%/55%`);
 - Plain moves with no column removed keep the dropped position without animation; 2→1 columns has no surviving divider, merge only.
 
@@ -159,10 +159,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.3.92`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.4.0`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.3.92
+dsh plugin --profile web add dsh-session-split@0.4.0
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -178,7 +178,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.3.92/dsh-session-split-0.3.92.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.4.0/dsh-session-split-0.4.0.tgz
 ```
 
 Or pin the release commit from GitHub:
@@ -190,7 +190,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 ## Usage
 
 1. **Enable**: when split view is off, the host’s native session header utilities include a “Split” button; click to enable. Desktop first run shows one centered vertical divider (2 columns, second empty); narrow screens (≤1023px) default off.
-2. **Split**: drag the right edge control left to add a vertical divider (max 2 = 3 columns); the existing two columns compress together over 280ms while the new column opens on the right; drag the top edge control of each column down to add a horizontal divider (max 1 per column = top/bottom rows). Total max 3 columns × 2 rows = 6 panes. Verticals and horizontals can be dragged to adjust proportions; dropping at an edge or next to an adjacent line deletes and merges, **always keeping the pane whose area increased (both axes)**.
+2. **Split**: drag the right edge control left to add a vertical divider (max 5 = 6 columns); existing columns compress together over 280ms while the new column opens on the right; drag the top edge control of each column down to add a horizontal divider (max 5 per column = 6 rows). Total max 6 columns × 6 rows = 36 panes. Verticals and horizontals can be dragged to adjust proportions; dropping at an edge or next to an adjacent line deletes and merges, **always keeping the pane whose area increased (both axes)**.
 3. **Activate and pick sessions**: click anywhere in a pane (including its header) to activate it. The V-shaped 3D dropdown button left of the title opens the session picker (titles only; search, sort, clear this pane); the adjacent `+` opens the workspace list to create/reuse a session; when the pane has a session, the pencil button opens the rename popover; V/+ in the empty-pane hint are also clickable buttons.
 4. **Menu**: once enabled, a floating “Split” button sits top-right. Menu: Close split, Reset layout, Header style select, Active-pane alert (Static slider + Dynamic checkmark), Input height slider; closes on outside click or Escape.
 5. **Focus mode**: click the enlarge button at a pane's top-left, or **double-click the active pane's title bar**; the current pane (activated first) animates to the center of the browser viewport with 30px gaps, keeping the active halo/frame. Press Esc, click the 30px outer blank band, click the blank area around the input card, **double-click the focused pane**, or click the shrink button to animate back to the original position/size.
@@ -207,15 +207,15 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 
 ### Split & merge (drag handles, no “+” buttons)
 
-- Drag the right edge handle left to add a vertical divider (max 2 = 3 columns); drag each column’s top edge handle down to add a horizontal divider (max 1 per column = 2 rows); max 3 × 2 = 6 panes.
+- Drag the right edge handle left to add a vertical divider (max 5 = 6 columns); drag each column’s top edge handle down to add a horizontal divider (max 5 per column = 6 rows); max 6 × 6 = 36 panes.
 - **Adding a column compresses existing columns (280ms animation)**: dropping the right-edge handle at fraction `f` scales all existing columns proportionally into `[0, f]` and appends a new empty column on the right `[f, 1]` (inheriting the current rightmost column's split shape); e.g. 2 columns `0.4 / 0.6` at `f=0.6` become `0.24 / 0.36 / 0.40`. The animation moves from `[...old dividers, 1]` to `[...old dividers × f, f]`, so both existing columns compress together while the new column opens from the right edge; every compressed/new column must remain ≥120px or the drop is rejected. Existing sessions and the active column index are preserved.
-- Both vertical and horizontal lines can be dragged to adjust proportions; a horizontal line is split into independent segments per column, so adjacent columns can have different row heights. When a vertical merge removes a column, the two remaining columns redistribute space with a 280ms animation (outer column gone → divider to 50%; middle column gone → vanished middle space split evenly, divider to the midpoint of the old dividers); plain moves with no column removed stay where dropped without animation.
+- Both vertical and horizontal lines can be dragged to adjust proportions; each column has independent horizontal dividers (up to 5) so adjacent columns can have different row counts/heights. When a vertical merge removes a column, the remaining columns redistribute space with a 280ms animation (outer column gone → remaining columns split evenly; middle column gone → divider merged to the midpoint of the old adjacent dividers); plain moves with no column removed stay where dropped without animation.
 - Merge rules (24px threshold, both axes, **keep the pane whose area increased**):
   - Vertical dragged left (left shrinks, right grows) → delete and keep **right column**; dragged right → keep **left column**;
   - Horizontal dragged up (top shrinks, bottom grows) → delete and keep **bottom row**; dragged down → keep **top row**;
   - When the kept column/row is empty, sessions are filled from the other column/row at the same position; minimum column width 120px and row height 80px, smaller ratios are rejected.
-- **Add vs. remove symmetry**: adding a column is the reverse-direction "synchronous compression" (old columns scale by `f`, new column opens on the right); removing a column redistributes space (outer column gone → remaining two split evenly; middle column gone → middle space split evenly between left/right). Both use the 280ms ease-out animation.
-- **Post-merge space redistribution (3 columns → 2 columns, 280ms animation)**: when an outer column disappears at the far edge (left line dragged all the way left / right line all the way right), the adjacent column does not swallow all freed space; the two remaining columns split space evenly and the surviving divider animates to `0.5` over 280ms ease-out. When the two dividers coincide and the middle column disappears (left line dragged right / right line dragged left), the vanished middle column's space is split evenly between left and right; the remaining divider animates to the midpoint of the two old divider positions (`(v1 + v2) / 2`). If the line is only moved without a column disappearing, it keeps following the pointer and rests at the dropped ratio with no redistribution animation. For 2 columns → 1 column there is no surviving divider, so only the merge runs.
+- **Add vs. remove symmetry**: adding a column is the reverse-direction "synchronous compression" (old columns scale by `f`, new column opens on the right); removing a column redistributes space (outer column gone → all remaining columns split evenly; middle column gone → the vanished line merges into its neighbor at the midpoint). Both use the 280ms ease-out animation.
+- **Post-merge space redistribution (N columns, 280ms animation)**: when an outer column disappears at the far edge (leftmost line dragged all the way left / rightmost line dragged all the way right), the remaining k columns split space evenly (target dividers `[1/k, 2/k, …, (k-1)/k]`, e.g. 3→2 columns → `0.5`). When a line coincides with an adjacent divider and the column between them disappears, the dragged line merges into its neighbor at the midpoint of the two old divider positions (`(v1 + v2) / 2`); other dividers stay still (e.g. 4 columns `0.2/0.5/0.8`, middle line hits right neighbor → `0.2/0.65`). If the line is only moved without a column disappearing, it keeps following the pointer and rests at the dropped ratio with no redistribution animation. For 2 columns → 1 column there is no surviving divider, so only the merge runs.
 - Reset layout: removes all vertical/horizontal dividers back to a single pane, keeping the active pane’s session.
 
 ### Panes, sessions and rename
@@ -308,7 +308,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 
 - Split mode hides the host native session header (Chat/Trajectory switch, host session menu, right-panel entry etc.), while the plugin provides its own V / + / rename buttons; closing split restores the host header;
 - Narrow screens (≤1023px) default off and have no narrow-screen touch-specific optimization;
-- Max 6 panes; minimum column width 120px and row height 80px; smaller ratios are rejected;
+- Max 36 panes (6 columns × 6 rows); minimum column width 120px and row height 80px; smaller ratios are rejected; very narrow columns (<220px / <160px) hide title text / history navigation to avoid header overflow;
 - No multi-window layout sync; each pane keeps a session event stream, so memory/connection overhead is higher than a single session;
 - Mutually exclusive with the multi-tab plugin (disabled while split is on, restored on close/unload);
 - Status blinking and dynamic halo need CSS animations; `prefers-reduced-motion` automatically disables them.

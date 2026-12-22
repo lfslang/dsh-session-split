@@ -214,8 +214,8 @@ test('desktop default: enabled, split layout, first cell filled, tabs disabled',
   assert.equal(snap.enabled, true)
   assert.deepEqual(snap.vertical, [0.5])
   assert.equal(snap.columns.length, 2)
-  assert.deepEqual(snap.columns[0], { split: null, sessions: ['s1'] })
-  assert.deepEqual(snap.columns[1], { split: null, sessions: [null] })
+  assert.deepEqual(snap.columns[0], { splits: [], sessions: ['s1'] })
+  assert.deepEqual(snap.columns[1], { splits: [], sessions: [null] })
   assert.deepEqual(snap.active, { col: 0, row: 0 })
   assert.equal(snap.inputHeight, 140)
   assert.equal(snap.headerStyle, 'bar')
@@ -238,7 +238,7 @@ test('narrow default: disabled, single empty column, no slot change or tabs excl
   assert.equal(snap.enabled, false)
   assert.deepEqual(snap.vertical, [])
   assert.equal(snap.columns.length, 1)
-  assert.deepEqual(snap.columns[0], { split: null, sessions: [null] })
+  assert.deepEqual(snap.columns[0], { splits: [], sessions: [null] })
   assert.equal(w.slotChanges.includes(true), false)
   assert.equal(w.tabsEnabled, true)
   assert.deepEqual(w.tabsEnableCalls, [])
@@ -291,16 +291,16 @@ test('addHorizontal/addVertical preserve active and existing sessions; refs matc
   w.actions.addHorizontal(0, 0.5)
   let snap = w.snap()
   assert.deepEqual(snap.active, before.active)
-  assert.deepEqual(snap.columns[0], { split: 0.5, sessions: ['s1', null] })
+  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: ['s1', null] })
   assert.equal(w.current, 's1')
   assert.equal(w.openCalls.length, 0)
   w.actions.addVertical(0.25)
   snap = w.snap()
   assert.deepEqual(snap.vertical, [0.125, 0.25])
   assert.deepEqual(snap.columns, [
-    { split: 0.5, sessions: ['s1', null] },
-    { split: null, sessions: [null] },
-    { split: null, sessions: [null] },
+    { splits: [0.5], sessions: ['s1', null] },
+    { splits: [], sessions: [null] },
+    { splits: [], sessions: [null] },
   ])
   assert.deepEqual(snap.active, { col: 0, row: 0 })
   assert.deepEqual([...snap.refs.keys()], ['s1'])
@@ -319,7 +319,7 @@ test('removeVertical releases refs of discarded sessions', () => {
   w.actions.removeVertical(0)
   const snap = w.snap()
   assert.deepEqual(snap.vertical, [0.25])
-  assert.deepEqual(snap.columns[0], { split: 0.5, sessions: ['s1', 's2'] })
+  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: ['s1', 's2'] })
   assert.equal(snap.refs.has('s3'), false)
   assert.equal(refS3.released, true)
   assert.deepEqual([...snap.refs.keys()].sort(), ['s1', 's2'])
@@ -337,7 +337,7 @@ test('resetLayout keeps active cell session and releases others', () => {
   w.actions.resetLayout()
   const snap = w.snap()
   assert.deepEqual(snap.vertical, [])
-  assert.deepEqual(snap.columns, [{ split: null, sessions: ['s1'] }])
+  assert.deepEqual(snap.columns, [{ splits: [], sessions: ['s1'] }])
   assert.deepEqual(snap.active, { col: 0, row: 0 })
   assert.equal(snap.refs.has('s2'), false)
   assert.equal(snap.refs.has('s1'), true)
@@ -1237,7 +1237,7 @@ test('合并横线关闭当前主会话所在行后，宿主主会话切到保�
   w.actions.setCellSession(0, 1, 'x')
   assert.deepEqual(w.snap().columns[0].sessions, ['a', 'x'])
   assert.equal(w.currentMain, 'x')
-  w.actions.removeHorizontal(0, 0)
+  w.actions.removeHorizontal(0, 0, 0)
   const snap = w.snap()
   assert.deepEqual(snap.columns[0].sessions, ['a'])
   assert.equal(w.currentMain, 'a')

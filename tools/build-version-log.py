@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.3.92'
+CUR = '0.4.0'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -60,6 +60,9 @@ PHASES = [
     ('0.3.92', '窗格历史导航与分屏按钮动态避让', [
         '0.3.92：标题栏右端历史会话前后导航（每窗格 12 步、只存 id 不 retain）；历史目标被其它窗格占用时提示+占用窗格红框闪三下、再点跳过；最右列标题栏按实测工具栏宽度动态避让分屏按钮；测试 255 项全部通过。',
     ]),
+    ('0.4.0', '布局上限升级为 6×6（最多 36 格）', [
+        '0.4.0：竖线最多 5 条（6 列）、每列横线最多 5 条（6 行），总计最多 36 格；列结构升级为 splits 数组（version 2）并自动迁移 v1 存储；多横线插入/移动/删除合并；N 列合并重分配（外缘消失均分、中间线合并到相邻中点，setVertical 提交）；极窄列标题栏自适应；最小窗格保持 120×80；测试 261 项全部通过。',
+    ]),
 ]
 
 
@@ -88,16 +91,17 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.3.92`（2026-12-22），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.4.0`（2026-12-22），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.3.92）')
+    lines.append('## 当前版本发布说明（v0.4.0）')
     lines.append('')
-    lines.append('- **窗格历史导航**：标题栏右端「上一个/下一个会话」箭头，按窗格记录显示过的会话（封顶 12 步、只存 id 不 retain 引用）；归档/删除自动跳过、无步禁用。')
-    lines.append('- **占用处理**：历史目标在其它窗格时不导航，提示+占用窗格红框闪三下，再点跳过继续下跳；成功导航或外部变化重置跳过集合。')
-    lines.append('- **动态避让**：最右列最上格标题栏按 ResizeObserver 实测的 `--dss-split-space` 避让浮动分屏按钮，替换不命中的静态 96px 规则。')
-    lines.append('- **实测**：`npm test` 255 项全部通过；真实浏览器实测历史前后导航、占用红框闪动与避让几何。')
-    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新，GitHub Release v0.3.92 同步发布。')
+    lines.append('- **布局上限升级**：竖线最多 5 条（6 列）、每列横线最多 5 条（6 行），总计最多 36 格；列结构升级为 `{ splits: number[], sessions }`（version 2），`parseState` 兼容迁移 v1 存储（`split` → `splits`）。')
+    lines.append('- **多横线交互**：每列可插入/拖动/删除合并多条横线；每列 5 条后隐藏控制点并拒绝新增；合并行时保留面积增加侧会话、active 行号同步。')
+    lines.append('- **N 列合并重分配**：外缘列消失 → 剩余列均分空间；中间列消失 → 相邻两线合并到两线中点；280ms ease-out 动画，收尾由新增 `setVertical` 整组提交。')
+    lines.append('- **极窄列标题栏自适应**：列宽 <220px 隐藏标题/状态文字并压缩内边距，<160px 再隐藏历史导航；最小窗格保持 120×80。')
+    lines.append('- **实测**：`npm test` 261 项全部通过；headless Chrome 实测默认布局、36 格渲染、加横线/加列/删横线、3/4 列合并重分配、v1 迁移，控制台零报错。历史 0.3.85 的 composerTailHeight 输入框底部锚定修复保留不变。')
+    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 与市场索引更新为 v0.4.0（未同步 npm/GitHub 发布）。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')
