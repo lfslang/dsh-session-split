@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical } from '../src/core.mjs'
+import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical } from '../src/core.mjs'
 
 const col = (splits, sessions) => ({ splits, sessions })
 
@@ -501,4 +501,52 @@ test('haloLevel：默认 50、解析 clamp/round、setHaloLevel 同值与非法�
   assert.equal(setHaloLevel(state, 75).haloLevel, 75)
   const r = resetLayout({ ...state, haloLevel: 80, vertical: [0.5], columns: [{ splits: [], sessions: ['a'] }, { splits: [], sessions: [null] }] }, 'a')
   assert.equal(r.haloLevel, 80)
+})
+
+test('closeCell 单格列：删除整列，剩余列宽按原宽比例归一化', () => {
+  const s = { version: 2, enabled: true, vertical: [0.2, 0.7], columns: [{ splits: [], sessions: ['a'] }, { splits: [], sessions: ['b'] }, { splits: [], sessions: ['c'] }], active: { col: 1, row: 0 }, tabsSaved: false }
+  const n = closeCell(s, 0, 0)
+  assert.deepEqual(n.columns.map(c => c.sessions), [['b'], ['c']])
+  assert.equal(n.vertical.length, 1)
+  assert.ok(Math.abs(n.vertical[0] - 0.625) < 1e-9)
+  assert.deepEqual(n.active, { col: 0, row: 0 })
+  const n2 = closeCell(s, 1, 0)
+  assert.deepEqual(n2.columns.map(c => c.sessions), [['a'], ['c']])
+  assert.ok(Math.abs(n2.vertical[0] - 0.4) < 1e-9)
+  assert.deepEqual(n2.active, { col: 1, row: 0 })
+  const n3 = closeCell(s, 2, 0)
+  assert.deepEqual(n3.columns.map(c => c.sessions), [['a'], ['b']])
+  assert.deepEqual(n3.active, { col: 1, row: 0 })
+  const two = { ...s, vertical: [0.5], columns: [{ splits: [], sessions: ['a'] }, { splits: [], sessions: ['b'] }] }
+  const one = closeCell(two, 0, 0)
+  assert.deepEqual(one.vertical, [])
+  assert.deepEqual(one.columns.map(c => c.sessions), [['b']])
+})
+test('closeCell 单列多行：删除该行，剩余行高按原高比例归一化', () => {
+  const s = { version: 2, enabled: true, vertical: [], columns: [{ splits: [0.3, 0.7], sessions: ['a', 'b', 'c'] }], active: { col: 0, row: 1 }, tabsSaved: false }
+  const n = closeCell(s, 0, 1)
+  assert.deepEqual(n.columns[0].sessions, ['a', 'c'])
+  assert.equal(n.columns[0].splits.length, 1)
+  assert.ok(Math.abs(n.columns[0].splits[0] - 0.5) < 1e-9)
+  assert.deepEqual(n.active, { col: 0, row: 1 })
+  const n0 = closeCell(s, 0, 0)
+  assert.deepEqual(n0.columns[0].sessions, ['b', 'c'])
+  assert.ok(Math.abs(n0.columns[0].splits[0] - 4 / 7) < 1e-9)
+  assert.deepEqual(n0.active, { col: 0, row: 0 })
+  const n2 = closeCell(s, 0, 2)
+  assert.deepEqual(n2.columns[0].sessions, ['a', 'b'])
+  assert.deepEqual(n2.active, { col: 0, row: 1 })
+  const sActive0 = { ...s, active: { col: 0, row: 0 } }
+  assert.deepEqual(closeCell(sActive0, 0, 0).active, { col: 0, row: 0 })
+})
+test('closeCell 至少保留一格；非法坐标返回原引用；极端宽度回退均分', () => {
+  const one = { version: 2, enabled: true, vertical: [], columns: [{ splits: [], sessions: ['a'] }], active: { col: 0, row: 0 }, tabsSaved: false }
+  assert.equal(closeCell(one, 0, 0), one)
+  const s = defaultState({ narrow: false })
+  assert.equal(closeCell(s, 5, 0), s)
+  assert.equal(closeCell(s, 0, 5), s)
+  const ext = { version: 2, enabled: true, vertical: [0.0001, 0.5001], columns: [{ splits: [], sessions: ['a'] }, { splits: [], sessions: ['b'] }, { splits: [], sessions: ['c'] }], active: { col: 0, row: 0 }, tabsSaved: false }
+  const e = closeCell(ext, 1, 0)
+  assert.equal(e.columns.length, 2)
+  assert.ok(Math.abs(e.vertical[0] - 0.5) < 1e-9, '极端比例回退均分')
 })

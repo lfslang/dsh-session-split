@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.4.1'
+CUR = '0.5.0'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -66,6 +66,9 @@ PHASES = [
     ('0.4.1', '历史进退按钮与分屏按钮间距', [
         '0.4.1：`.dss-hist-nav` 增加 5px 右外边距，历史进退按钮再向左移 5px，避免贴近右上角浮动分屏按钮；因 npm 禁止 bypass-2FA token 同版本重发，以 0.4.1 发布该修复；测试 261 项全部通过。',
     ]),
+    ('0.5.0', '窗格关闭按钮与空间归一化分配', [
+        '0.5.0：标题栏右侧新增 × 关闭窗格按钮（历史进退右边）；单格列关闭删整列并剩余列宽按比例归一化，多行列关闭删行并剩余行高按比例归一化，至少保留一格；按钮组右外边距 5px→10px（再左移 5px、与分屏按钮间距再 +5px）；测试 267 项全部通过。',
+    ]),
 ]
 
 
@@ -94,15 +97,17 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.4.1`（2026-12-22），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.0`（2026-12-23），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.4.1）')
+    lines.append('## 当前版本发布说明（v0.5.0）')
     lines.append('')
-    lines.append('- **历史进退按钮间距**：`.dss-hist-nav` 增加 5px 右外边距，历史进退按钮再向左移 5px，避免贴近右上角浮动分屏按钮。')
-    lines.append('- **发布说明**：npm 禁止 bypass-2FA token 同版本 unpublish/重发，0.4.0 内容不可覆盖，故以 0.4.1 发布该修复；其余内容与 0.4.0 相同（竖线最多 5 条 / 每列横线最多 5 条 → 最多 6×6=36 格；列结构 `{ splits: number[], sessions }` version 2 并自动迁移 v1；多横线插入/移动/删除合并；N 列合并重分配 + `setVertical`；极窄列标题栏自适应；最小窗格 120×80）。')
-    lines.append('- **实测**：`npm test` 261 项全部通过；headless Chrome 实测默认布局、36 格渲染、加横线/加列/删横线、3/4 列合并重分配、v1 迁移，控制台零报错。历史 0.3.85 的 composerTailHeight 输入框底部锚定修复保留不变。')
-    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 更新为 v0.4.1，npm 与 GitHub Release v0.4.1 同步发布。')
+    lines.append('- **窗格关闭按钮**：标题栏右端历史进退按钮右侧新增 `×` 关闭当前窗格（`core.closeCell` / `controller.closeCell`）；被关闭会话仍在左侧列表，引用释放、宿主主会话自动切到仍可见会话并提示。')
+    lines.append('- **空间分配**：单格列关闭 → 删除整列，剩余列宽按各自原宽度比例等比例归一化分配（越界回退均分）；多行列关闭 → 删除该行，本列剩余行高按原高度比例归一化分配；active 行/列同步；至少保留 1 格（单格时禁用关闭按钮）。')
+    lines.append('- **按钮间距**：`.dss-hist-nav` 右外边距 5px → 10px，历史进退 + 关闭三按钮组整体再左移 5px，与右上角分屏按钮再增加 5px 间距（保持 edge 避让）；极窄列该组随历史导航隐藏。')
+    lines.append('- **发布节奏**：自 2026-12-23 起所有改动集中后每天最多发布一次（当日仅一次发版机会；紧急修复例外需注明原因）。')
+    lines.append('- **实测**：`npm test` 267 项全部通过；headless Chrome 实测 3 列关闭列（0.2/0.5/0.3 → 0.625/0.375）、3 行关闭中间行（0.3/0.4/0.3 → 0.5/0.5）、按钮顺序、间距与单格禁用，控制台零报错。')
+    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 更新为 v0.5.0，npm 与 GitHub Release v0.5.0 同步发布。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')

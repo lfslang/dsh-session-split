@@ -1,6 +1,6 @@
 # DSH 分屏插件 · 新手操作手册
 
-> 适用于 `dsh-session-split` **v0.4.1**（DSH 0.2.2-rc.5 环境验证）。
+> 适用于 `dsh-session-split` **v0.5.0**（DSH 0.2.2-rc.5 环境验证）。
 > 这份手册面向第一次使用插件的新人：从安装、启用，到每个按钮、每种界面状态、拖拽分屏、聚焦模式和常见问题，按实际操作顺序配合界面截图写清楚。  
 > 想快速查参数可以看 [README.zh.md](README.zh.md)；这里是带图的“从零开始学会用”完整教程。
 
@@ -50,7 +50,7 @@ dsh plugin --profile web add dsh-session-split
 # 从源码目录
 dsh plugin --profile web add ./dsh-session-split
 # 或从 tarball
-dsh plugin --profile web add ./dsh-session-split-0.4.1.tgz
+dsh plugin --profile web add ./dsh-session-split-0.5.0.tgz
 ```
 
 ### 方式 C：在插件市场中安装
@@ -74,7 +74,7 @@ dsh plugin --profile web add ./dsh-session-split-0.4.1.tgz
 
 ```sh
 # 升级/重新安装当前目录或新包
-dsh plugin --profile web add ./dsh-session-split-0.4.1.tgz
+dsh plugin --profile web add ./dsh-session-split-0.5.0.tgz
 # 彻底卸载
 dsh plugin --profile web remove dsh-session-split
 ```
@@ -105,7 +105,9 @@ dsh plugin --profile web remove dsh-session-split
 | 底部共用输入区 | 只有激活格显示输入框；输入区上方可能有任务/目标/队列 dock | 在当前激活窗格内输入、发送消息、使用模型/权限/斜杠命令/统计行 |
 | 右上角 | 浮动的「分屏」按钮 | 打开菜单：关闭、重置布局、标题样式、激活窗格提醒、输入框高度 |
 
-**标题栏从左到右**：放大/缩小聚焦按钮 → V 会话选择器 → `+` 工作区选择器 → 铅笔重命名 → 状态胶囊 → 会话标题。
+**标题栏从左到右**：放大/缩小聚焦按钮 → V 会话选择器 → `+` 工作区选择器 → 铅笔重命名 → 状态胶囊 → 会话标题；标题栏右端是「上一个/下一个会话」历史导航与 `×` 关闭窗格按钮（三按钮一组，与右上角分屏按钮保持间距）。
+
+**关闭窗格**：点击标题栏右端 `×` 关闭当前窗格。本列只有一格时删除整列，剩余列宽按原宽度比例等比例分配；本列有多行时删除该行，本列剩余行高按原高度比例归一化分配；至少保留一格（单格时按钮禁用），被关闭会话仍在左侧列表。
 
 ### 4.3 整体界面（深色主题）
 

@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-261%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-267%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -30,6 +30,7 @@ Tabs and windows only solve “open multiple sessions”; they do not solve “w
 - **Status monitoring in peripheral vision**: the whole title bar becomes solid color + brightness pulse — running yellow, waiting red (highest priority), unread-done green; inverted capsules show `! Waiting` / `● Running` / `✓ Done`. Title-bar and capsule blinking share the same `2.2s ease-in-out` cadence as the halo expansion.
 - **Focus mode enlarges the current pane**: every pane has a four-corner enlarge button at the far left of its header; clicking it or double-clicking the active pane's title bar animates the pane to the center of the browser viewport with a 30px gap on all four sides (bottom edge 30px above the visible bottom), keeping the active pane's dynamic/static halo, status colors and white frame while a placeholder preserves the original layout; the composer moves in the same frame/easing and switches to an enhanced float shadow that reverts on exit; host model/permission/slash popovers remain usable in focus. Exit via Esc, the 30px outer blank band, blank area around the composer, double-clicking the focused pane, or the shrink button; the pane animates back to the original size/position.
 - **Clear V / + / pencil roles**: V lists session titles only (filters archived, subagent and blank sessions) with search and Time / Name / Workspace sorting; `+` lists workspace names only and creates/reuses a blank session in the current pane; the pencil button opens a rename popover for the current session.
+- **History navigation and close pane**: at the far right of the header are the Previous/Next session history arrows (12 steps per pane, skipping and notifying when a target is open in another pane) and an `×` close-pane button to their right. Closing a single-pane column removes the column and redistributes width to the remaining columns proportionally to their current widths; closing a row in a multi-row column redistributes that column's remaining row heights proportionally. At least one pane is always kept (the close button is disabled for a single pane); closed sessions stay in the left session list. The three-button group keeps a 5px extra gap from the top-right floating Split button (`.dss-hist-nav` right margin 10px).
 - **Empty panes are self-explanatory**: an empty pane shows “No session (click V to choose or + to create a new session)”, where V and + are inline clickable buttons.
 - **No duplicate session opens**: clicking a sidebar session opens it in the active pane, or activates its existing pane if already open. While split view is enabled the multi-tab plugin is temporarily disabled and restored on close/unload.
 - **Tunable and remembered**: 5 title styles (Left bar / Underline / Card / Pill / Minimal), global composer height (96–420px), alert settings (`haloLevel` static strength + `strongFocus` Dynamic), and picker sort preference all persist.
@@ -57,7 +58,7 @@ The active pane and composer share the same surface (pure white in light / pure 
 
 ![Annotated header buttons](docs/images/header-buttons-en.png)
 
-Left to right: enlarge/shrink focus button, V session picker, + workspace picker, pencil rename. Shared 17×17 3D style; when focused, the enlarge button switches to inward shrink corners and the label "Shrink pane".
+Left to right: enlarge/shrink focus button, V session picker, + workspace picker, pencil rename, status capsule, title; at the far right are the Previous/Next session history arrows and the `×` close-pane button (a three-button group that keeps clear of the top-right floating Split button). Shared 17×17 3D style; when focused, the enlarge button switches to inward shrink corners and the label "Shrink pane".
 
 ### Session picker (V)
 
@@ -159,10 +160,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.4.1`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.5.0`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.4.1
+dsh plugin --profile web add dsh-session-split@0.5.0
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -178,7 +179,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.4.1/dsh-session-split-0.4.1.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.0/dsh-session-split-0.5.0.tgz
 ```
 
 Or pin the release commit from GitHub:
@@ -308,7 +309,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 
 - Split mode hides the host native session header (Chat/Trajectory switch, host session menu, right-panel entry etc.), while the plugin provides its own V / + / rename buttons; closing split restores the host header;
 - Narrow screens (≤1023px) default off and have no narrow-screen touch-specific optimization;
-- Max 36 panes (6 columns × 6 rows); minimum column width 120px and row height 80px; smaller ratios are rejected; very narrow columns (<220px / <160px) hide title text / history navigation to avoid header overflow;
+- Max 36 panes (6 columns × 6 rows); minimum column width 120px and row height 80px; smaller ratios are rejected; very narrow columns (<220px / <160px) hide title text / history navigation and close button group to avoid header overflow; at least 1 pane is always kept (close button disabled for a single pane);
 - No multi-window layout sync; each pane keeps a session event stream, so memory/connection overhead is higher than a single session;
 - Mutually exclusive with the multi-tab plugin (disabled while split is on, restored on close/unload);
 - Status blinking and dynamic halo need CSS animations; `prefers-reduced-motion` automatically disables them.

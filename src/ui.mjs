@@ -327,7 +327,7 @@ export const UI_CSS = `
   gap: 4px;
   flex: none;
   margin-left: auto;
-  margin-right: 5px;
+  margin-right: 10px;
 }
 .dss-picker-btn:disabled {
   opacity: 0.35;
@@ -1352,6 +1352,7 @@ export function SessionSplitRoot(props) {
     addHorizontal,
     moveHorizontal,
     removeHorizontal,
+    closeCell,
     setCellSession,
     createSessionInWorkspace,
     renameSession,
@@ -3084,6 +3085,34 @@ export function SessionSplitRoot(props) {
         }, dssEl('path', {
           key: 'chev-right',
           d: 'M9 5l7 7-7 7',
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 2.4,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }))),
+        dssEl('button', {
+          key: 'close-pane-btn',
+          type: 'button',
+          className: 'dss-picker-btn dss-close-btn',
+          'aria-label': dssLabel(t, 'closePane'),
+          title: dssLabel(t, 'closePane'),
+          disabled: singlePane,
+          onClick: (event) => {
+            if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            if (typeof closeCell === 'function') closeCell(col, row)
+          },
+        }, dssEl('svg', {
+          key: 'close-pane-icon',
+          className: 'dss-picker-icon',
+          viewBox: '0 0 24 24',
+          width: 13,
+          height: 13,
+          'aria-hidden': 'true',
+          focusable: 'false',
+        }, dssEl('path', {
+          key: 'x',
+          d: 'M6 6l12 12M18 6L6 18',
           fill: 'none',
           stroke: 'currentColor',
           strokeWidth: 2.4,

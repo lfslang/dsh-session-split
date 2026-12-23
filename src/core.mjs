@@ -341,6 +341,68 @@ export function removeHorizontal(state, colIndex, splitIndex, keepRow = null) {
   return { ...state, columns, active }
 }
 
+// 将剩余段长度归一化为累计边界（去掉末尾 1）；边界越界或非严格递增时返回 null（调用方回退均分）。
+function normalizeProportions(values) {
+  if (!Array.isArray(values) || values.length === 0) return []
+  const total = values.reduce((a, b) => a + b, 0)
+  if (!(total > 0)) return null
+  const out = []
+  let acc = 0
+  for (let i = 0; i < values.length - 1; i++) {
+    acc += values[i] / total
+    if (!(acc > MIN_FRACTION && acc < 1 - MIN_FRACTION)) return null
+    if (out.length > 0 && !(out[out.length - 1] < acc)) return null
+    out.push(acc)
+  }
+  return out
+}
+
+function evenBoundaries(count) {
+  const out = []
+  for (let i = 1; i < count; i++) out.push(i / count)
+  return out
+}
+
+// 关闭窗格（v0.4.x）：从分屏移除该格。
+// - 本列只有一格（无横线）：删除整列，剩余列宽按各自原宽度的比例等比例分配满宽（归一化）；
+// - 本列有多行：删除该行，本列剩余行高按各自原高度的比例等比例分配（归一化）；
+// - 至少保留一格（单格状态返回原引用）；被关闭的会话只是从分屏移除，会话本身不结束。
+export function closeCell(state, col, row) {
+  if (!isCellValid(state, col, row)) return state
+  if (allCells(state).length <= 1) return state
+  const column = state.columns[col]
+  const rows = column.sessions.length
+  if (rows === 1) {
+    const widths = []
+    for (let i = 0; i < state.columns.length; i++) {
+      const left = i === 0 ? 0 : state.vertical[i - 1]
+      const right = i === state.columns.length - 1 ? 1 : state.vertical[i]
+      widths.push(right - left)
+    }
+    const remaining = widths.filter((_, i) => i !== col)
+    const vertical = normalizeProportions(remaining) ?? evenBoundaries(remaining.length)
+    const columns = state.columns.filter((_, i) => i !== col)
+    let active = state.active
+    if (active.col > col) active = { col: active.col - 1, row: active.row }
+    else if (active.col === col) active = { col: Math.min(col, columns.length - 1), row: 0 }
+    return { ...state, vertical, columns, active }
+  }
+  const boundaries = [0, ...column.splits, 1]
+  const heights = []
+  for (let i = 0; i < boundaries.length - 1; i++) heights.push(boundaries[i + 1] - boundaries[i])
+  const remaining = heights.filter((_, i) => i !== row)
+  const splits = normalizeProportions(remaining) ?? evenBoundaries(remaining.length)
+  const sessions = column.sessions.filter((_, i) => i !== row)
+  const updated = { splits, sessions }
+  const columns = [...state.columns.slice(0, col), updated, ...state.columns.slice(col + 1)]
+  let active = state.active
+  if (active.col === col) {
+    if (active.row === row) active = { col, row: Math.min(row, sessions.length - 1) }
+    else if (active.row > row) active = { col, row: active.row - 1 }
+  }
+  return { ...state, columns, active }
+}
+
 // 将 id 写入目标格；同 id 在其它格先清空。坐标/id 非法或无变化返回原 state。
 function writeCell(state, col, row, id) {
   if (!isCellValid(state, col, row)) return state

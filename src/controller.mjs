@@ -494,6 +494,28 @@ export function createController(deps) {
     }
   }
 
+  // 关闭窗格：从分屏移除该格（删整列或删本列一行）；释放被移除会话引用，
+  // 合并后宿主主会话若已不在任何窗格则切到仍可见的会话。
+  function closeCell(col, row) {
+    if (disposed) return
+    const next = core.closeCell(state, col, row)
+    if (next === state) return
+    const removed = new Set(core.allCells(state).map(c => c.id).filter(id => id !== null))
+    state = next
+    for (const cell of core.allCells(state)) {
+      if (cell.id !== null) removed.delete(cell.id)
+    }
+    const openError = syncHostMainToVisibleSession()
+    sync()
+    if (removed.size > 0) {
+      notice = '已关闭窗格：会话仍在左侧会话列表，可重新添加'
+      commit()
+    } else if (openError) {
+      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      commit()
+    }
+  }
+
   function addHorizontal(col, fraction) {
     withCoreChange(s => core.addHorizontal(s, col, fraction))
   }
@@ -675,6 +697,7 @@ export function createController(deps) {
       addHorizontal,
       moveHorizontal,
       removeHorizontal,
+      closeCell,
       setCellSession,
       createSessionInWorkspace,
       renameSession,

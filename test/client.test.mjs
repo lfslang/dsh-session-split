@@ -516,6 +516,7 @@ test('apply 注册 locale、两个槽位并遵循 controller 先于 onSlotChange
     'addHorizontal',
     'moveHorizontal',
     'removeHorizontal',
+    'closeCell',
     'setCellSession',
     'activateCell',
     'resetLayout',
@@ -1751,7 +1752,7 @@ test('窗格历史导航按钮：标题栏右侧左右箭头、无步禁用、�
   assert.ok(src.includes("dssLabel(t, 'histForward')"), '前进按钮须用 histForward 文案')
   assert.ok(src.includes('paneHistoryPick') && src.includes('paneHistoryMove'), '须接历史导航纯函数')
   assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-left:\s*auto;/, '历史导航须靠标题栏右端对齐')
-  assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-right:\s*5px;/, '历史导航须再向左 5px，与分屏按钮留出间距')
+  assert.match(src, /\.dss-hist-nav\s*\{[^}]*margin-right:\s*10px;/, '历史进退 + 关闭按钮组须再向左 5px（距分屏按钮多 5px 间距）')
   assert.match(src, /disabled: !hist\.back\.some/, '无步时回退按钮须禁用')
   assert.match(src, /disabled: !hist\.forward\.some/, '无步时前进按钮须禁用')
   assert.ok(LOCALES.zh.histBack && LOCALES.en.histBack, 'zh/en 须有 histBack')
@@ -1793,4 +1794,22 @@ test('多横线（每列最多 5 条）与极窄列标题栏自适应静态断�
   assert.ok(src.includes("el.setAttribute('data-compact', 'true')"), '测量须按列宽写入 data-compact')
   assert.ok(src.includes("el.setAttribute('data-narrow', 'true')"), '测量须按列宽写入 data-narrow')
   assert.match(src, /setVertical\(to\)/, 'N 列合并重分配动画收尾须提交目标数组')
+})
+
+
+test('窗格关闭按钮：位于历史进退右侧、关闭当前格并保留至少一格', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const backIdx = src.indexOf("key: 'hist-back'")
+  const fwdIdx = src.indexOf("key: 'hist-forward'")
+  const closeIdx = src.indexOf("key: 'close-pane-btn'")
+  assert.ok(backIdx >= 0 && fwdIdx > backIdx, '历史进退按钮顺序须为 back → forward')
+  assert.ok(closeIdx > fwdIdx, '关闭按钮须位于历史进退按钮右边')
+  assert.ok(src.includes("className: 'dss-picker-btn dss-close-btn'"), '关闭按钮须复用 3D 按钮样式')
+  assert.ok(src.includes("dssLabel(t, 'closePane')"), '关闭按钮须用 closePane 文案')
+  assert.match(src, /closeCell\(col, row\)/, '点击关闭按钮须关闭当前窗格')
+  assert.match(src, /disabled: singlePane/, '仅剩一个窗格时关闭按钮须禁用')
+  assert.match(src, /margin-right:\s*10px;/, '历史/关闭按钮组须整体再左移 5px')
+  assert.ok(LOCALES.zh.closePane && LOCALES.en.closePane, 'zh/en 须有 closePane 文案')
+  assert.match(out, /closeCell/, '构建产物须包含 closeCell')
 })
