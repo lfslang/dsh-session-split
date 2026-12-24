@@ -374,3 +374,27 @@ test('paneHistoryMove 移除目标步并把当前会话压入对侧栈', () => {
   assert.deepEqual(m.forward, ['c'])
   assert.equal(paneHistoryMove(h, 'forward', 'x', 'c'), h, '无该步须返回原引用')
 })
+
+
+test('审计回归：搜索重音不敏感；byId 原型键不生成假选项', () => {
+  assert.deepEqual(filterPickerOptions([{ id: '1', label: 'Café 会议' }], 'cafe').map(o => o.id), ['1'])
+  assert.deepEqual(filterWorkspaceOptions([{ id: 'w1', label: 'Résumé' }], 'resume').map(o => o.id), ['w1'])
+  assert.deepEqual(availableSessionOptions({}, ['constructor', 'toString', 'normal'], []), [])
+  assert.deepEqual(availableSessionOptions({ constructor: { title: 'x' }, normal: { title: 'n' } }, ['constructor', 'normal'], []).map(o => o.id), ['constructor', 'normal'])
+})
+
+
+test('paneHistoryMove 两侧栈长度封顶（PANE_HISTORY_LIMIT）', () => {
+  let h = { back: [], forward: [] }
+  for (let i = 0; i < PANE_HISTORY_LIMIT + 8; i += 1) {
+    h = { ...h, forward: ['x'] }
+    h = paneHistoryMove(h, 'forward', 'x', 'c' + i)
+  }
+  assert.ok(h.back.length <= PANE_HISTORY_LIMIT, '回退栈须封顶')
+  let f = { back: [], forward: [] }
+  for (let i = 0; i < PANE_HISTORY_LIMIT + 8; i += 1) {
+    f = { ...f, back: ['x'] }
+    f = paneHistoryMove(f, 'back', 'x', 'd' + i)
+  }
+  assert.ok(f.forward.length <= PANE_HISTORY_LIMIT, '前进栈须封顶')
+})

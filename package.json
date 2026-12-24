@@ -1,8 +1,8 @@
 {
   "name": "dsh-session-split",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
-  "description": "DSH Split View (DSH分屏插件): view multiple DeepSeek Harness sessions side by side in a resizable grid with one shared prompt box, clear active-pane focus and per-title status colors, so you can manage attention and monitor tasks at a glance.",
+  "description": "DSH Split View (DSH分屏插件): split the DeepSeek Harness conversation area into up to 6 columns × 6 rows (36) live session panes sharing one composer, with focus mode, per-pane session controls, history navigation, a close-pane button and per-title status colors.",
   "icon": "./icon.svg",
   "main": "index.js",
   "exports": {

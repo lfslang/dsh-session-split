@@ -19,7 +19,8 @@ export function clampComposerHeight(setting, rootHeight, minSplit = 120) {
 
 // [0, ...vertical, 1]
 export function boundaries(vertical) {
-  return [0, ...vertical, 1]
+  const list = Array.isArray(vertical) ? vertical : []
+  return [0, ...list, 1]
 }
 
 // 相邻边界差数组（各列宽度比例）
@@ -44,6 +45,7 @@ export function cellHeights(splits) {
 
 // 竖线允许的活动范围（按像素最小列宽换算成比例）
 export function verticalMinMax(vertical, index, widthPx, minPanePx = 120) {
+  if (!Array.isArray(vertical) || !Number.isInteger(index) || index < 0 || index >= vertical.length) return { min: 0, max: 0 }
   if (!Number.isFinite(widthPx) || widthPx <= 0) return { min: 0, max: 0 }
   const left = index === 0 ? 0 : vertical[index - 1]
   const right = index === vertical.length - 1 ? 1 : vertical[index + 1]
@@ -83,29 +85,48 @@ export function canAddVertical(vertical, fraction, widthPx, { minPanePx = 120, e
   return true
 }
 
-// 能否在 fraction 处新增横线：
-// fraction 有效且不落在边界/已有横线上；距 0/1 与每条已有横线像素距离 ≥ edgePx；
-// 落入的行上下两侧（按该行当前边界算）距离均 ≥ minPanePx。
-export function canAddHorizontal(splits, fraction, heightPx, { minPanePx = 80, edgePx = 24 } = {}) {
-  if (!Array.isArray(splits)) return false
+// 新增分割线（列或行）的压缩合法性检查（竖线与横线共用同一策略）：
+// 投影边界 [0, ...positions.map(v => v * fraction), fraction, 1]，每段长度 × sizePx 都 ≥ minPanePx。
+export function canAddCompressed(positions, fraction, sizePx, { minPanePx = 120, minFraction = 0.02 } = {}) {
+  if (!Array.isArray(positions)) return false
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return false
-  if (!Number.isFinite(heightPx) || heightPx <= 0) return false
-  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 80
-  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) && edgePx >= 0 ? edgePx : 24
+  if (!Number.isFinite(sizePx) || sizePx <= 0) return false
+  const minF = typeof minFraction === 'number' && Number.isFinite(minFraction) && minFraction > 0 && minFraction < 0.5 ? minFraction : 0.02
+  if (fraction < minF || fraction > 1 - minF) return false
+  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 120
   const eps = 1e-9
-  const b = [0, ...splits, 1]
-  for (let i = 0; i < b.length; i++) {
-    if (fraction === b[i]) return false
-    if (Math.abs(fraction - b[i]) * heightPx < edge - eps) return false
-  }
-  let row = -1
+  const b = [0, ...positions.map(v => v * fraction), fraction, 1]
   for (let i = 0; i < b.length - 1; i++) {
-    if (b[i] < fraction && fraction < b[i + 1]) { row = i; break }
+    if ((b[i + 1] - b[i]) * sizePx < min - eps) return false
   }
-  if (row === -1) return false
-  if ((fraction - b[row]) * heightPx < min - eps) return false
-  if ((b[row + 1] - fraction) * heightPx < min - eps) return false
   return true
+}
+
+// 新增分割线时 fraction 的可行区间（旧段压缩后与末尾新段都 ≥ minPanePx）；区间为空返回 null。
+export function compressedAddRange(positions, sizePx, { minPanePx = 120, minFraction = 0.02 } = {}) {
+  if (!Array.isArray(positions) || !Number.isFinite(sizePx) || sizePx <= 0) return null
+  const minFrac = typeof minFraction === 'number' && Number.isFinite(minFraction) && minFraction > 0 && minFraction < 0.5 ? minFraction : 0.02
+  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 120
+  const eps = 1e-9
+  const b = [0, ...positions, 1]
+  let minF = 0
+  for (let i = 0; i < b.length - 1; i++) {
+    const seg = b[i + 1] - b[i]
+    if (!(seg > 0)) return null
+    minF = Math.max(minF, min / (seg * sizePx))
+  }
+  const maxF = 1 - min / sizePx
+  const lo = Math.max(minF, minFrac)
+  const hi = Math.min(maxF, 1 - minFrac)
+  if (lo > hi + eps || hi <= 0 || lo >= 1) return null
+  return { min: lo, max: hi }
+}
+
+// 能否在 fraction 处新增横线（弹性分配）：新行在顶部 [0, fraction]，既有行压缩到下方 (1 - fraction)；
+// 等价于把既有行整体压缩到 [0, 1-fraction] 后追加新段——与竖线共用 canAddCompressed（翻转方向）。
+export function canAddHorizontal(splits, fraction, heightPx, { minPanePx = 80 } = {}) {
+  if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return false
+  return canAddCompressed(splits, 1 - fraction, heightPx, { minPanePx })
 }
 
 // 拖动已有竖线的释放判定：
@@ -113,13 +134,14 @@ export function canAddHorizontal(splits, fraction, heightPx, { minPanePx = 80, e
 // 距 0/1 或相邻竖线（index-1 / index+1）像素距离 ≤ edgePx → remove；
 // 否则按 verticalMinMax 夹紧；min > max → none；min === max 时允许 move 到唯一合法值。
 export function verticalDropAction(vertical, index, fraction, widthPx, { minPanePx = 120, edgePx = 24 } = {}) {
-  if (!Number.isInteger(index) || index < 0 || index >= vertical.length) return { action: 'none' }
+  if (!Array.isArray(vertical) || !Number.isInteger(index) || index < 0 || index >= vertical.length) return { action: 'none' }
   if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return { action: 'none' }
   if (!Number.isFinite(widthPx) || widthPx <= 0) return { action: 'none' }
-  // 距 0/1 或相邻竖线像素距离 ≤ edgePx 视为拖到边 → remove（等于 edgePx 也移除，用小于等于）
-  if (fraction * widthPx <= edgePx || (1 - fraction) * widthPx <= edgePx) return { action: 'remove' }
-  if (index - 1 >= 0 && Math.abs(fraction - vertical[index - 1]) * widthPx <= edgePx) return { action: 'remove' }
-  if (index + 1 < vertical.length && Math.abs(fraction - vertical[index + 1]) * widthPx <= edgePx) return { action: 'remove' }
+  const edge = typeof edgePx === 'number' && Number.isFinite(edgePx) && edgePx >= 0 ? edgePx : 24
+  // 距 0/1 或相邻竖线像素距离 ≤ edge 视为拖到边 → remove（等于 edge 也移除，用小于等于）
+  if (fraction * widthPx <= edge || (1 - fraction) * widthPx <= edge) return { action: 'remove' }
+  if (index - 1 >= 0 && Math.abs(fraction - vertical[index - 1]) * widthPx <= edge) return { action: 'remove' }
+  if (index + 1 < vertical.length && Math.abs(fraction - vertical[index + 1]) * widthPx <= edge) return { action: 'remove' }
   const { min, max } = verticalMinMax(vertical, index, widthPx, minPanePx)
   if (min > max) return { action: 'none' }
   return { action: 'move', fraction: clamp(fraction, min, max) }
@@ -243,17 +265,8 @@ export function verticalRebalanceTarget(vertical, index, fraction, widthPx, { ed
 }
 
 
-// 新增列时压缩既有列的合法性检查：
-// 新列占右侧 [fraction, 1]，既有列按 fraction 同比例压缩；
-// 要求压缩后每一列都 ≥ minPanePx（默认 120px），避免出现亚像素/不可用列。
+// 新增列的压缩合法性检查（与横线共用 canAddCompressed）。
 export function canAddVerticalCompressed(vertical, fraction, widthPx, { minPanePx = 120, maxVertical = Infinity } = {}) {
   if (!Array.isArray(vertical) || vertical.length >= maxVertical) return false
-  if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1) return false
-  if (typeof widthPx !== 'number' || !Number.isFinite(widthPx) || widthPx <= 0) return false
-  const min = typeof minPanePx === 'number' && Number.isFinite(minPanePx) && minPanePx >= 0 ? minPanePx : 120
-  const b = [0, ...vertical.map(v => v * fraction), fraction, 1]
-  for (let i = 0; i < b.length - 1; i += 1) {
-    if ((b[i + 1] - b[i]) * widthPx < min) return false
-  }
-  return true
+  return canAddCompressed(vertical, fraction, widthPx, { minPanePx })
 }

@@ -138,11 +138,11 @@ test('addVertical 压缩既有列、右侧追加空列、继承最右列 splits�
   const n = addVertical(s, 0.25)
   assert.deepEqual(n.vertical, [0.125, 0.25])
   assert.deepEqual(n.columns, [
-    { splits: [0.4], sessions: ['s1', 's2'] },
+    { splits: [0.4], sessions: [null, 's2'] },
     { splits: [], sessions: [null] },
     { splits: [], sessions: [null] },
   ])
-  assert.deepEqual(n.active, { col: 0, row: 0 })
+  assert.deepEqual(n.active, { col: 0, row: 1 })
   // 加满 5 条竖线（6 列）
   let full = defaultState({ narrow: false })
   for (const f of [0.9, 0.9, 0.9, 0.9]) {
@@ -204,48 +204,52 @@ test('removeVertical 多横线不对称：补足 splits 且严格递增', () => 
   assert.deepEqual(right.columns[0].splits, [0.3, 0.7])
   assert.deepEqual(right.columns[0].sessions, ['b', 'c', 'd'])
 })
-test('addHorizontal / moveHorizontal / removeHorizontal（多横线）', () => {
+test('addHorizontal 弹性压缩既有行并顶部追加新空行（与新增列对称）', () => {
   let s = setCellSession(defaultState({ narrow: false }), 0, 0, 's1')
   s = addHorizontal(s, 0, 0.3)
-  assert.deepEqual(s.columns[0], { splits: [0.3], sessions: ['s1', null] })
-  // 继续加第二条横线（插入到 0.3 之后的行）
-  s = setCellSession(s, 0, 1, 's2')
+  // 单行 s1：顶部新行 0.3 + 旧行压缩到下方 0.7
+  assert.deepEqual(s.columns[0], { splits: [0.3], sessions: [null, 's1'] })
+  assert.deepEqual(s.active, { col: 0, row: 1 })
+  s = setCellSession(s, 0, 0, 's2') // 顶部新行放 s2
+  // 旧行高 [0.3,0.7] 新增 f=0.6：顶部新行 0.6；旧行 ×0.4 → splits [0.6, 0.6+0.3*0.4=0.72]
   s = addHorizontal(s, 0, 0.6)
-  assert.deepEqual(s.columns[0], { splits: [0.3, 0.6], sessions: ['s1', 's2', null] })
-  // 插入到中间：split 0.45 落入 (0.3, 0.6) → 该行上格保留原会话 s2，新下格 null
-  const mid = addHorizontal(s, 0, 0.45)
-  assert.deepEqual(mid.columns[0].splits, [0.3, 0.45, 0.6])
-  assert.deepEqual(mid.columns[0].sessions, ['s1', 's2', null, null])
-  // 加满 5 条横线（6 行）
+  assert.equal(s.columns[0].splits[0], 0.6)
+  assert.ok(Math.abs(s.columns[0].splits[1] - 0.72) < 1e-9)
+  assert.deepEqual(s.columns[0].sessions, [null, 's2', 's1'])
+  // 再次 f=0.5：new top 0.5; old splits [0.6,0.72] mapped = 0.5+s*0.5 → [0.8,0.86]
+  const s3 = addHorizontal(s, 0, 0.5)
+  assert.equal(s3.columns[0].splits[0], 0.5)
+  assert.ok(Math.abs(s3.columns[0].splits[1] - 0.8) < 1e-9 && Math.abs(s3.columns[0].splits[2] - 0.86) < 1e-9)
+  assert.deepEqual(s3.columns[0].sessions, [null, null, 's2', 's1'])
+  // 满 5 条横线（6 行）：f=0.2 序列
   let full = defaultState({ narrow: false })
-  for (const f of [0.1, 0.2, 0.3, 0.4, 0.5]) full = addHorizontal(full, 0, f)
+  for (const f of [0.2, 0.2, 0.2, 0.2, 0.2]) full = addHorizontal(full, 0, f)
   assert.equal(full.columns[0].splits.length, MAX_HORIZONTAL)
   assert.equal(full.columns[0].sessions.length, 6)
-  assert.equal(addHorizontal(full, 0, 0.7), full)
-  // 重复/非法 fraction
-  assert.equal(addHorizontal(s, 0, 0.3), s)
+  assert.equal(addHorizontal(full, 0, 0.3), full)
+  // 非法 fraction / 越界 / 不存在列 / 低于 MIN_FRACTION
   assert.equal(addHorizontal(s, 0, 1), s)
+  assert.equal(addHorizontal(s, 0, 0), s)
   assert.equal(addHorizontal(s, 5, 0.5), s)
-
-  // moveHorizontal：两线时限制在相邻边界之间
+  assert.equal(addHorizontal(s, 0, 0.01), s)
+})
+test('moveHorizontal / removeHorizontal（多横线）', () => {
+  let mid = { ...defaultState({ narrow: false }), columns: [{ splits: [0.3, 0.45, 0.6], sessions: [null, null, null, null] }, { splits: [], sessions: [null] }] }
+  mid = setCellSession(mid, 0, 0, 's1')
+  mid = setCellSession(mid, 0, 1, 's2')
   const m = moveHorizontal(mid, 0, 1, 0.5)
   assert.deepEqual(m.columns[0].splits, [0.3, 0.5, 0.6])
   assert.equal(moveHorizontal(m, 0, 1, 0.3), m)
   assert.equal(moveHorizontal(m, 0, 1, 0.6), m)
   assert.equal(moveHorizontal(m, 0, 99, 0.5), m)
-
-  // removeHorizontal：删除第 1 条横线（合并行 1、2），保留 active 行（row 2 → 行 1）
-  let r = setCellSession(mid, 0, 1, 's2')
+  let r = setCellSession(mid, 0, 2, 's3')
   r = activateCell(r, 0, 2)
-  r = setCellSession(r, 0, 2, 's3')
   const rm = removeHorizontal(r, 0, 1)
   assert.deepEqual(rm.columns[0].splits, [0.3, 0.6])
   assert.deepEqual(rm.columns[0].sessions, ['s1', 's3', null])
   assert.deepEqual(rm.active, { col: 0, row: 1 })
-  // 显式 keepRow 0 保留上行
   const rm0 = removeHorizontal(r, 0, 1, 0)
   assert.deepEqual(rm0.columns[0].sessions, ['s1', 's2', null])
-  // 删除第 0 条横线后 active row 递减
   const rmFirst = removeHorizontal(r, 0, 0)
   assert.deepEqual(rmFirst.columns[0].splits, [0.45, 0.6])
   assert.deepEqual(rmFirst.active, { col: 0, row: 1 })
@@ -449,7 +453,7 @@ test('36 格上限：6 列 × 每列 6 行可达，横线不超过 5 条/列', (
   assert.equal(s.columns.length, 6)
   // 每列加满横线
   for (let c = 0; c < 6; c++) {
-    for (const f of [0.1, 0.2, 0.3, 0.4, 0.5]) s = addHorizontal(s, c, f)
+    for (const f of [0.2, 0.2, 0.2, 0.2, 0.2]) s = addHorizontal(s, c, f)
     assert.equal(s.columns[c].splits.length, 5)
     assert.equal(addHorizontal(s, c, 0.7), s)
   }
@@ -549,4 +553,33 @@ test('closeCell 至少保留一格；非法坐标返回原引用；极端宽度�
   const e = closeCell(ext, 1, 0)
   assert.equal(e.columns.length, 2)
   assert.ok(Math.abs(e.vertical[0] - 0.5) < 1e-9, '极端比例回退均分')
+})
+
+
+test('审计回归：removeVertical 合并 splits 不越界，重载不丢布局', () => {
+  let s = { ...defaultState({ narrow: false }), vertical: [0.5], columns: [
+    { splits: [0.98], sessions: ['a', 'b'] },
+    { splits: [0.1, 0.9], sessions: ['c', 'd', 'e'] },
+  ], active: { col: 0, row: 0 } }
+  const m = removeVertical(s, 0, 'left')
+  const splits = m.columns[0].splits
+  assert.ok(splits.length >= 2)
+  for (const v of splits) assert.ok(v >= MIN_FRACTION && v <= 1 - MIN_FRACTION, 'split 须在 [MIN, 1-MIN]')
+  for (let i = 1; i < splits.length; i++) assert.ok(splits[i - 1] < splits[i], 'split 须严格递增')
+  const parsed = parseState(JSON.stringify(m), { narrow: false })
+  assert.deepEqual(parsed.columns[0], m.columns[0], '重载后列布局不得回退默认')
+})
+
+test('审计回归：写入口拒绝 [MIN_FRACTION, 1-MIN_FRACTION] 之外的 fraction', () => {
+  const base = defaultState({ narrow: false })
+  assert.equal(setVertical(base, [0.01]), base)
+  assert.equal(setVertical(base, [0.99]), base)
+  assert.equal(addVertical(base, 0.01), base)
+  assert.equal(addVertical(base, 0.99), base)
+  const v = { ...base, vertical: [0.5] }
+  assert.equal(moveVertical(v, 0, 0.01), v)
+  assert.equal(moveVertical(v, 0, 0.99), v)
+  const h = { ...base, columns: [{ splits: [0.5], sessions: ['a', 'b'] }, { splits: [], sessions: [null] }] }
+  assert.equal(moveHorizontal(h, 0, 0, 0.01), h)
+  assert.equal(moveHorizontal(h, 0, 0, 0.99), h)
 })

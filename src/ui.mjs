@@ -1,10 +1,53 @@
 // session-split 客户端 UI：动态分割布局、拖动分割线/控制点、格头与会话选择器、共用输入框测量。
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
 import { MAX_VERTICAL, MAX_HORIZONTAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
-import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
+import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, compressedAddRange, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
 import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle, paneHistoryNext, paneHistoryPick, paneHistoryMove } from './picker.mjs'
 
 const dssEl = React.createElement
+
+// 标题空间不足检测：标题始终显示（超长/缩窄用 CSS 省略号截断，不再整体隐藏）；
+// 空间不足时先让状态胶囊文字让位（data-status-compact）给标题留空间。放在 measure / 标题变化后调用。
+const syncTitleCollapse = (root, cols) => {
+  if (!root || typeof root.querySelectorAll !== 'function') return
+  try {
+    let titles
+    if (Array.isArray(cols) && cols.length > 0) {
+      // 仅重测变化的列（按 data-col 选择），避免 36 格时全量遍历
+      titles = []
+      for (const c of cols) {
+        if (!Number.isInteger(c) || c < 0) continue
+        const colEls = root.querySelectorAll('.dss-column[data-col="' + c + '"]')
+        for (const colEl of colEls) {
+          for (const t of colEl.querySelectorAll('.dss-title')) titles.push(t)
+        }
+      }
+    } else {
+      titles = root.querySelectorAll('.dss-title')
+    }
+    const items = []
+    for (const el of titles) {
+      if (!el || typeof el.removeAttribute !== 'function') continue
+      const header = el.parentElement
+      if (header && typeof header.removeAttribute === 'function') header.removeAttribute('data-status-compact')
+      const text = el.querySelector('.dss-title-text')
+      if (!text) continue
+      const label = header && typeof header.querySelector === 'function' ? header.querySelector('.dss-status-label') : null
+      items.push({ header, text, label, overflow: false })
+    }
+    // 批量读：先触发一次布局，避免逐格 读→写→读 交替产生 36 次强制同步布局
+    for (const item of items) {
+      const text = item.text
+      item.overflow = text.scrollWidth > text.clientWidth + 1
+    }
+    // 批量写：空间不足时只让状态胶囊文字让位（保留状态色与图标）；
+    // 标题永不隐藏——超长/窗格缩窄由 .dss-title-text 的 text-overflow: ellipsis 截断显示
+    for (const item of items) {
+      if (!item.overflow) continue
+      if (item.label) item.header.setAttribute('data-status-compact', 'true')
+    }
+  } catch {}
+}
 const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
 // 双击聚焦/恢复时忽略的交互元素与宿主输入区，避免误伤输入选择、按钮与弹层操作。
 const FOCUS_DBLCLICK_IGNORE = 'button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="listbox"], [role="dialog"], [contenteditable="true"], [data-composer-card], [data-composer-dock], [data-slot="conversation.input.dock"], [data-slot="conversation.composer.dock"], .dss-menu, .dss-picker, .dss-rename'
@@ -342,8 +385,9 @@ export const UI_CSS = `
 .dss-title {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 0 2px;
   box-sizing: border-box;
@@ -357,6 +401,7 @@ export const UI_CSS = `
   overflow: hidden;
 }
 .dss-title-text {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -910,6 +955,7 @@ body[data-ds-dark-theme] .dss-active-halo {
   overflow: hidden;
 }
 .dss-pane-body [data-conversation-content] { height: 100%; }
+.dss-content-suspended { flex: 1 1 auto; min-height: 0; }
 .dss-empty {
   height: 100%;
   display: flex;
@@ -1172,8 +1218,10 @@ body.dss-focus-active [role="tooltip"] {
   padding-left: 4px;
   padding-right: 4px;
 }
-.dss-column[data-compact="true"] .dss-title { display: none; }
+.dss-column[data-compact="true"] .dss-title { flex: 0 1 auto; }
+/* 极窄列也不隐藏标题文字：只收起状态胶囊文字，标题用省略号截断保持可见 */
 .dss-column[data-compact="true"] .dss-status-label { display: none; }
+.dss-pane-header[data-status-compact="true"] .dss-status-label { display: none; }
 .dss-column[data-compact="true"] .dss-pane-header-edge { padding-right: 4px; }
 .dss-column[data-narrow="true"] .dss-hist-nav { display: none; }
 @media (max-width: 1023px) {
@@ -1365,6 +1413,8 @@ export function SessionSplitRoot(props) {
     dismissNotice,
     notify,
     disable,
+    setFocusedCell,
+    clearFocusedCell,
     renderSlot,
     SessionProvider,
     useSessions,
@@ -1394,7 +1444,37 @@ export function SessionSplitRoot(props) {
   const [histTick, setHistTick] = React.useState(0)
   const [flashPane, setFlashPane] = React.useState(null)
   const flashTimerRef = React.useRef(null)
+  const flashClearRef = React.useRef(null)
+  const titleSyncRafRef = React.useRef(0)
   const histBlockedRef = React.useRef(new Map())
+  const pendingTitleColsRef = React.useRef(null)
+  const scheduleTitleCollapse = (cols) => {
+    const win = typeof window !== 'undefined' ? window : null
+    if (Array.isArray(cols)) {
+      const cur = pendingTitleColsRef.current
+      if (cur !== null) {
+        const next = new Set(cur || [])
+        for (const c of cols) next.add(c)
+        pendingTitleColsRef.current = [...next]
+      }
+    } else {
+      pendingTitleColsRef.current = null
+    }
+    const flush = () => {
+      const only = pendingTitleColsRef.current
+      pendingTitleColsRef.current = null
+      syncTitleCollapse(rootRef.current, only)
+    }
+    if (!win || typeof win.requestAnimationFrame !== 'function') {
+      flush()
+      return
+    }
+    if (titleSyncRafRef.current) return
+    titleSyncRafRef.current = win.requestAnimationFrame(() => {
+      titleSyncRafRef.current = 0
+      flush()
+    })
+  }
   const toolbarRef = React.useRef(null)
   const archivedSet = React.useMemo(() => new Set(Array.isArray(archivedSessionIds) ? archivedSessionIds : []), [archivedSessionIds])
   const histIsValid = React.useCallback((id) => typeof id === 'string' && id !== ''
@@ -1408,10 +1488,31 @@ export function SessionSplitRoot(props) {
       const sessions = columnsState[col] && Array.isArray(columnsState[col].sessions) ? columnsState[col].sessions : []
       for (let row = 0; row < sessions.length; row += 1) next.set(col + ':' + row, sessions[row] ?? null)
     }
+    const prevMap = prevCellMapRef.current
+    // 结构变化（新增/删行、删列/合并列）导致会话换格：历史按会话身份跟随迁移，避免按坐标错位
+    const prevKeyBySid = new Map()
+    for (const [key, sid] of prevMap) if (sid) prevKeyBySid.set(sid, key)
+    const nextKeys = new Set(next.keys())
+    let migrated = 0
+    for (const [key, sid] of next) {
+      if (!sid) continue
+      const oldKey = prevKeyBySid.get(sid)
+      if (oldKey !== undefined && oldKey !== key) {
+        const h = paneHistRef.current.get(oldKey)
+        if (h) {
+          paneHistRef.current.delete(oldKey)
+          paneHistRef.current.set(key, h)
+          migrated += 1
+        }
+      }
+    }
+    for (const key of [...paneHistRef.current.keys()]) {
+      if (!nextKeys.has(key)) paneHistRef.current.delete(key)
+    }
     let recorded = false
-    if (!skipHistRef.current) {
+    if (!skipHistRef.current && migrated === 0) {
       for (const [key, sid] of next) {
-        const prev = prevCellMapRef.current.get(key)
+        const prev = prevMap.get(key)
         if (prev === undefined || prev === sid) continue
         const h = paneHistRef.current.get(key) || { back: [], forward: [] }
         const nh = paneHistoryNext(h, prev, sid)
@@ -1423,10 +1524,9 @@ export function SessionSplitRoot(props) {
     }
     skipHistRef.current = false
     prevCellMapRef.current = next
-    if (recorded) {
-      histBlockedRef.current.clear()
-      setHistTick(v => v + 1)
-    }
+    // 布局变化后此前被“会话在其它窗格”挡住的目标可能已空闲：无条件清空 blocked
+    histBlockedRef.current.clear()
+    if (recorded || migrated > 0) setHistTick(v => v + 1)
   }, [columnsState])
 
   // 实测右上角浮动分屏按钮宽度，写入 --dss-split-space，供最右列标题栏动态避让。
@@ -1437,6 +1537,7 @@ export function SessionSplitRoot(props) {
     const apply = () => {
       if (root && typeof root.style.setProperty === 'function') {
         root.style.setProperty('--dss-split-space', node.offsetWidth + 'px')
+        scheduleTitleCollapse()
       }
     }
     apply()
@@ -1462,14 +1563,21 @@ export function SessionSplitRoot(props) {
   }
   const triggerFlash = (col, row) => {
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    if (flashClearRef.current) clearTimeout(flashClearRef.current)
     setFlashPane(null)
     flashTimerRef.current = setTimeout(() => {
       flashTimerRef.current = null
       setFlashPane({ col, row })
+      // 兜底清除：reduced-motion 下 animation:none 不会触发 animationend
+      flashClearRef.current = setTimeout(() => {
+        flashClearRef.current = null
+        setFlashPane(null)
+      }, 2600)
     }, 30)
   }
   React.useEffect(() => () => {
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current)
+    if (flashClearRef.current) clearTimeout(flashClearRef.current)
   }, [])
   const histGo = (col, row, dir) => {
     const key = col + ':' + row
@@ -1503,7 +1611,11 @@ export function SessionSplitRoot(props) {
   const [renameTarget, setRenameTarget] = React.useState(null)
   const [renameValue, setRenameValue] = React.useState('')
   const [focusPane, setFocusPane] = React.useState(null)
-  const [verticalAnim, setVerticalAnim] = React.useState(null)
+  const focusPaneRef = React.useRef(null)
+  focusPaneRef.current = focusPane
+  const verticalAnimRef = React.useRef(false)
+  const horizontalAnimRef = React.useRef(false)
+  const activeAnimsRef = React.useRef(null)
   const [pickerQuery, setPickerQuery] = React.useState('')
   const [pickerActive, setPickerActive] = React.useState(-1)
   const [pickerSort, setPickerSort] = React.useState(() => {
@@ -1552,7 +1664,6 @@ export function SessionSplitRoot(props) {
     if (hadPopup) restorePickerFocus()
   }
   const [dragging, setDragging] = React.useState(false)
-  const [preview, setPreview] = React.useState(null)
   const rootRef = React.useRef(null)
   const spaceRef = React.useRef(null)
   const dragCleanupRef = React.useRef(null)
@@ -1633,6 +1744,7 @@ export function SessionSplitRoot(props) {
       col,
       row,
       phase: 'from',
+      colObj: columns[col],
       origin,
       rect: { ...origin },
       to: focusTargetRect(),
@@ -1640,6 +1752,10 @@ export function SessionSplitRoot(props) {
   }
   const exitFocus = () => {
     refreshFixedCB()
+    // 先恢复全部会话引用（保留聚焦会话），再开始退出动画渲染其它窗格内容
+    if (typeof clearFocusedCell === 'function') {
+      try { clearFocusedCell() } catch {}
+    }
     setFocusPane(prev => {
       if (!prev || prev.phase === 'closing') return prev
       let dest = prev.origin
@@ -1671,22 +1787,160 @@ export function SessionSplitRoot(props) {
       return false
     }
   }
+  const collectAnims = () => {
+    if (!activeAnimsRef.current) activeAnimsRef.current = new Set()
+    return activeAnimsRef.current
+  }
+  const trackAnim = (anim) => {
+    if (!anim || typeof anim !== 'object') return
+    const set = collectAnims()
+    set.add(anim)
+    try {
+      const done = () => { try { set.delete(anim) } catch {} }
+      if (anim.finished && typeof anim.finished.then === 'function') anim.finished.then(done, done)
+    } catch {}
+  }
+  const cancelAnims = (list) => {
+    for (const a of list || []) {
+      try { if (a && typeof a.cancel === 'function') a.cancel() } catch {}
+    }
+  }
+  const canWaapi = () => {
+    try {
+      const win = typeof window !== 'undefined' ? window : null
+      return !!(win && typeof win.requestAnimationFrame === 'function' && typeof Element !== 'undefined' && Element.prototype && typeof Element.prototype.animate === 'function')
+    } catch {
+      return false
+    }
+  }
+  const ANIM_EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
   const startVerticalAnimation = (from, to, commit) => {
     if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length) return
     if (!from.every(v => typeof v === 'number' && Number.isFinite(v)) || !to.every(v => typeof v === 'number' && Number.isFinite(v))) return
-    const now = (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-      ? performance.now()
-      : Date.now()
     const same = from.every((v, i) => Math.abs(v - to[i]) < 0.0001)
-    if (same || reduceMotion()) {
+    const finishCommit = () => {
       if (commit === 'set' && typeof setVertical === 'function' && to.length > 0) setVertical(to)
-      else if (commit === 'move' && from.length === 1 && typeof moveVertical === 'function') moveVertical(0, to[0])
-      setVerticalAnim(null)
+      else if (commit === 'move' && typeof moveVertical === 'function' && to.length === 1) moveVertical(0, to[0])
+    }
+    if (same || reduceMotion() || !canWaapi() || verticalAnimRef.current) {
+      finishCommit()
       return
     }
-    setVerticalAnim({ from: [...from], to: [...to], value: [...from], startedAt: now, commit: commit === 'set' ? 'set' : (commit === 'move' ? 'move' : 'none') })
+    verticalAnimRef.current = true
+    const fromW = columnWidths(from)
+    const toW = columnWidths(to)
+    const win = window
+    const tryRun = (tries) => {
+      if (!mountedRef.current) { verticalAnimRef.current = false; return }
+      const root = rootRef.current
+      const cols = root ? Array.from(root.querySelectorAll('.dss-column')) : []
+      const lines = root ? Array.from(root.querySelectorAll('.dss-vline:not([data-preview])')) : []
+      if (!root || cols.length !== toW.length || lines.length !== to.length) {
+        if (tries < 8) { win.requestAnimationFrame(() => tryRun(tries + 1)); return }
+        verticalAnimRef.current = false
+        finishCommit()
+        return
+      }
+      const list = []
+      let pending = cols.length + lines.length
+      let settled = false
+      let safety = 0
+      const onAllDone = () => {
+        if (settled) return
+        settled = true
+        if (safety) { try { clearTimeout(safety) } catch {} ; safety = 0 }
+        if (commit === 'set') {
+          if (mountedRef.current) finishCommit()
+          // 等 React 提交 setVertical(to) 到 inline style 后再撤掉动画，避免闪回 from
+          win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
+            cancelAnims(list)
+            verticalAnimRef.current = false
+          }))
+        } else {
+          cancelAnims(list)
+          verticalAnimRef.current = false
+        }
+      }
+      safety = win.setTimeout(onAllDone, 420)
+      const step = (a) => {
+        list.push(a)
+        trackAnim(a)
+        if (a && a.finished && typeof a.finished.then === 'function') {
+          a.finished.then(() => { pending -= 1; if (pending <= 0) onAllDone() }, () => { pending -= 1; if (pending <= 0) onAllDone() })
+        } else {
+          pending -= 1
+        }
+      }
+      for (let i = 0; i < cols.length; i += 1) {
+        try {
+          step(cols[i].animate([{ width: (fromW[i] * 100) + '%' }, { width: (toW[i] * 100) + '%' }], { duration: 280, easing: ANIM_EASE, fill: 'both' }))
+        } catch { pending -= 1 }
+      }
+      for (let i = 0; i < lines.length; i += 1) {
+        try {
+          step(lines[i].animate([{ left: (from[i] * 100) + '%' }, { left: (to[i] * 100) + '%' }], { duration: 280, easing: ANIM_EASE, fill: 'both' }))
+        } catch { pending -= 1 }
+      }
+      if (pending <= 0) onAllDone()
+    }
+    win.requestAnimationFrame(() => tryRun(0))
   }
   const startVerticalRebalance = (from, to) => startVerticalAnimation(from, to, 'set')
+  const startHorizontalAnimation = (col, from, to) => {
+    if (!Array.isArray(from) || !Array.isArray(to) || from.length !== to.length) return
+    if (!from.every(v => typeof v === 'number' && Number.isFinite(v)) || !to.every(v => typeof v === 'number' && Number.isFinite(v))) return
+    const same = from.every((v, i) => Math.abs(v - to[i]) < 0.0001)
+    if (same || reduceMotion() || !canWaapi() || horizontalAnimRef.current) return
+    horizontalAnimRef.current = true
+    const fromH = cellHeights(from)
+    const toH = cellHeights(to)
+    const win = window
+    const tryRun = (tries) => {
+      if (!mountedRef.current) { horizontalAnimRef.current = false; return }
+      const root = rootRef.current
+      const colEl = root && typeof root.querySelector === 'function' ? root.querySelector('.dss-column[data-col="' + col + '"]') : null
+      const panes = colEl ? Array.from(colEl.querySelectorAll('.dss-pane')) : []
+      const hlines = colEl ? Array.from(colEl.querySelectorAll('.dss-hline:not([data-preview])')) : []
+      if (!colEl || panes.length !== toH.length || hlines.length !== to.length) {
+        if (tries < 8) { win.requestAnimationFrame(() => tryRun(tries + 1)); return }
+        horizontalAnimRef.current = false
+        return
+      }
+      const list = []
+      let pending = panes.length + hlines.length
+      let settled = false
+      let safety = 0
+      const onAllDone = () => {
+        if (settled) return
+        settled = true
+        if (safety) { try { clearTimeout(safety) } catch {} ; safety = 0 }
+        cancelAnims(list)
+        horizontalAnimRef.current = false
+      }
+      safety = win.setTimeout(onAllDone, 420)
+      const step = (a) => {
+        list.push(a)
+        trackAnim(a)
+        if (a && a.finished && typeof a.finished.then === 'function') {
+          a.finished.then(() => { pending -= 1; if (pending <= 0) onAllDone() }, () => { pending -= 1; if (pending <= 0) onAllDone() })
+        } else {
+          pending -= 1
+        }
+      }
+      for (let i = 0; i < panes.length; i += 1) {
+        try {
+          step(panes[i].animate([{ height: (fromH[i] * 100) + '%' }, { height: (toH[i] * 100) + '%' }], { duration: 280, easing: ANIM_EASE, fill: 'both' }))
+        } catch { pending -= 1 }
+      }
+      for (let i = 0; i < hlines.length; i += 1) {
+        try {
+          step(hlines[i].animate([{ top: (from[i] * 100) + '%' }, { top: (to[i] * 100) + '%' }], { duration: 280, easing: ANIM_EASE, fill: 'both' }))
+        } catch { pending -= 1 }
+      }
+      if (pending <= 0) onAllDone()
+    }
+    win.requestAnimationFrame(() => tryRun(0))
+  }
 
   const vertical = Array.isArray(verticalState) ? verticalState : EMPTY_VERTICAL
   const rawColumns = Array.isArray(columnsState) && columnsState.length > 0 ? columnsState : null
@@ -1717,11 +1971,21 @@ export function SessionSplitRoot(props) {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      if (typeof clearFocusedCell === 'function') {
+        try { clearFocusedCell() } catch {}
+      }
       const stop = dragCleanupRef.current
       dragCleanupRef.current = null
       if (typeof stop === 'function') {
         try { stop() } catch {}
       }
+      const anims = activeAnimsRef.current
+      if (anims) {
+        for (const a of anims) { try { a.cancel() } catch {} }
+        anims.clear()
+      }
+      verticalAnimRef.current = false
+      horizontalAnimRef.current = false
     }
   }, [])
 
@@ -1856,6 +2120,17 @@ export function SessionSplitRoot(props) {
     return undefined
   }, [focusPane && focusPane.phase, focusPane && focusPane.col, focusPane && focusPane.row])
 
+  // 聚焦全屏就位且非聚焦内容已卸载（passive effect 在 commit 之后）后，通知 controller 只保留聚焦会话引用，
+  // 其余会话 release → DSH 触发本地 scope/历史 teardown，降低渲染进程内存。
+  React.useEffect(() => {
+    if (!focusPane) return undefined
+    if (focusPane.phase !== 'to' && focusPane.phase !== 'steady') return undefined
+    if (typeof setFocusedCell === 'function') {
+      try { setFocusedCell(focusPane.col, focusPane.row) } catch {}
+    }
+    return undefined
+  }, [focusPane && focusPane.phase, focusPane && focusPane.col, focusPane && focusPane.row])
+
   React.useEffect(() => {
     if (!focusPane || focusPane.phase === 'closing') return undefined
     const win = typeof window !== 'undefined' ? window : null
@@ -1872,40 +2147,6 @@ export function SessionSplitRoot(props) {
       try { win.removeEventListener('resize', onResize) } catch {}
     }
   }, [focusPane && focusPane.col, focusPane && focusPane.row, focusPane && focusPane.phase])
-
-  React.useEffect(() => {
-    if (!verticalAnim) return undefined
-    const win = typeof window !== 'undefined' ? window : null
-    if (!win) return undefined
-    const { from, to, startedAt, commit } = verticalAnim
-    const duration = 280
-    let raf = 0
-    let cancelled = false
-    const finish = () => {
-      setVerticalAnim(null)
-      if (commit === 'set' && typeof setVertical === 'function') setVertical(to)
-      else if (commit === 'move' && typeof moveVertical === 'function' && to.length === 1) moveVertical(0, to[0])
-    }
-    const tick = (now) => {
-      if (cancelled) return
-      const ts = typeof now === 'number' ? now : ((typeof performance !== 'undefined' && performance && typeof performance.now === 'function') ? performance.now() : Date.now())
-      const t = Math.min(1, Math.max(0, (ts - startedAt) / duration))
-      if (t >= 1) {
-        finish()
-        return
-      }
-      const eased = 1 - Math.pow(1 - t, 3)
-      const value = from.map((v, i) => v + (to[i] - v) * eased)
-      setVerticalAnim(prev => (prev && prev.startedAt === startedAt ? { ...prev, value } : prev))
-      raf = win.requestAnimationFrame(tick)
-    }
-    if (typeof win.requestAnimationFrame === 'function') raf = win.requestAnimationFrame(tick)
-    else finish()
-    return () => {
-      cancelled = true
-      try { if (raf && typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(raf) } catch {}
-    }
-  }, [verticalAnim && verticalAnim.startedAt])
 
   React.useLayoutEffect(() => {
     const root = rootRef.current
@@ -1944,12 +2185,20 @@ export function SessionSplitRoot(props) {
         // 极窄列标题栏自适应：compact 隐藏文字，narrow 再隐藏历史导航，避免按钮溢出。
         try {
           const colEls = root.querySelectorAll('.dss-column')
-          for (const el of colEls) {
-            const cw = el.getBoundingClientRect().width
-            if (cw > 0 && cw < 220) el.setAttribute('data-compact', 'true'); else el.removeAttribute('data-compact')
-            if (cw > 0 && cw < 160) el.setAttribute('data-narrow', 'true'); else el.removeAttribute('data-narrow')
+          const widths = []
+          for (const el of colEls) widths.push(el.getBoundingClientRect().width)
+          const fp = focusPaneRef.current
+          for (let ci = 0; ci < colEls.length; ci += 1) {
+            const el = colEls[ci]
+            const cw = widths[ci]
+            const colIdx = Number(el.getAttribute('data-col'))
+            const isFocusCol = !!(fp && fp.phase !== 'closing' && fp.col === colIdx)
+            if (!isFocusCol && cw > 0 && cw < 220) el.setAttribute('data-compact', 'true'); else el.removeAttribute('data-compact')
+            if (!isFocusCol && cw > 0 && cw < 160) el.setAttribute('data-narrow', 'true'); else el.removeAttribute('data-narrow')
           }
         } catch {}
+        // 列宽/compact 更新后再调度标题折叠（rAF 合并；避免逐格同步强制重排）
+        scheduleTitleCollapse()
         const fixedCB = fixedCBRef.current
         let base
         if (fixedCB) {
@@ -2097,9 +2346,14 @@ export function SessionSplitRoot(props) {
     }
     syncTargets()
     let syncRetryTimer = 0
+    let syncRetryCount = 0
+    // 有 MutationObserver 时 composer 挂载/变化由事件触发 probe，轮询只作 4s 兜底；无观察者时保留 150 次上限
+    const syncRetryBudget = typeof MutationObserver === 'function' ? 20 : 150
     const scheduleSyncRetry = () => {
       if (disposed || observedComposer || syncRetryTimer) return
       if (typeof win.setTimeout !== 'function') return
+      if (syncRetryCount >= syncRetryBudget) return
+      syncRetryCount += 1
       syncRetryTimer = win.setTimeout(() => {
         syncRetryTimer = 0
         if (disposed) return
@@ -2130,7 +2384,10 @@ export function SessionSplitRoot(props) {
           return false
         }
         mutationObserver = new MutationObserver((mutations) => {
-          if (!mutationsTouchComposer(mutations)) return
+          if (!mutationsTouchComposer(mutations)) {
+            if (observedComposer) return
+            // composer 尚未观察到：任意子树变化都探一次（事件驱动，替代长轮询）
+          }
           scheduleProbe()
         })
         mutationObserver.observe(mutationTarget, { childList: true, subtree: true })
@@ -2150,6 +2407,10 @@ export function SessionSplitRoot(props) {
         try { win.cancelAnimationFrame(rafId) } catch {}
       }
       rafId = 0
+      if (titleSyncRafRef.current && typeof win.cancelAnimationFrame === 'function') {
+        try { win.cancelAnimationFrame(titleSyncRafRef.current) } catch {}
+      }
+      titleSyncRafRef.current = 0
       if (observer) {
         try { observer.disconnect() } catch {}
       }
@@ -2298,9 +2559,47 @@ export function SessionSplitRoot(props) {
     measureRef.current?.()
   }, [vertical, columns, inputHeight])
 
+  // 会话列表/标题/列/运行状态（状态胶囊占宽）变化后重新判定标题是否超长折叠；
+  // 仅有列结构变化时只重测变化的列（按对象身份比较），其余变化重测全部。
+  const prevTitleInputsRef = React.useRef(null)
+  React.useLayoutEffect(() => {
+    const prev = prevTitleInputsRef.current
+    let dirty = null
+    if (prev && prev.byId === byIdState && prev.statusMap === statusMap && prev.workspaceItems === workspaceItems &&
+      Array.isArray(prev.columns) && prev.columns.length === columnsState.length) {
+      const changed = []
+      for (let c = 0; c < columnsState.length; c += 1) {
+        if (prev.columns[c] !== columnsState[c]) changed.push(c)
+      }
+      if (changed.length > 0) dirty = changed
+    }
+    prevTitleInputsRef.current = { columns: columnsState, byId: byIdState, statusMap, workspaceItems }
+    scheduleTitleCollapse(dirty)
+  }, [columnsState, byIdState, statusMap, workspaceItems])
+
   React.useLayoutEffect(() => {
     measureRef.current?.()
   }, [focusPane ? focusPane.col + ':' + focusPane.row + ':' + focusPane.phase : ''])
+
+  // 聚焦窗格因关闭/删列/插行而失效（列对象变化或索引复用）时退出聚焦；弹层指向失效格时关闭。
+  React.useLayoutEffect(() => {
+    if (focusPane && focusPane.phase !== 'closing' && focusPane.colObj && columnsState[focusPane.col] !== focusPane.colObj) {
+      if (typeof clearFocusedCell === 'function') {
+        try { clearFocusedCell() } catch {}
+      }
+      setFocusPane(null)
+    }
+    const cellOk = (p) => !!p && !!columnsState[p.col] && Array.isArray(columnsState[p.col].sessions) && p.row >= 0 && p.row < columnsState[p.col].sessions.length
+    if (picker && !cellOk(picker)) {
+      setPicker(null)
+      setPickerQuery('')
+      setPickerActive(-1)
+    }
+    if (wsPicker && !cellOk(wsPicker)) setWsPicker(null)
+    if (renameTarget && (!cellOk(renameTarget) || (columnsState[renameTarget.col].sessions[renameTarget.row] ?? null) !== renameTarget.sid)) {
+      setRenameTarget(null)
+    }
+  }, [columnsState, focusPane, picker, wsPicker, renameTarget])
 
   function beginDrag(e, spec) {
     if (dragCleanupRef.current) return
@@ -2340,18 +2639,109 @@ export function SessionSplitRoot(props) {
       const size = axis === 'x' ? liveRect.width : liveRect.height
       return dssFractionFromPx(pos, start, size)
     }
-    let lastFraction = readFraction(e)
+    const normalizeFraction = (f) => {
+      if (typeof f !== 'number' || !Number.isFinite(f)) return f
+      if (typeof spec.normalizeFraction === 'function') {
+        try {
+          const n = spec.normalizeFraction(f)
+          return typeof n === 'number' && Number.isFinite(n) ? n : f
+        } catch {
+          return f
+        }
+      }
+      return f
+    }
+    let lastFraction = normalizeFraction(readFraction(e))
     if (lastFraction === null) {
-      lastFraction = typeof spec.initialFraction === 'number' ? dssClampFraction(spec.initialFraction) : 0.5
+      lastFraction = normalizeFraction(typeof spec.initialFraction === 'number' ? dssClampFraction(spec.initialFraction) : 0.5)
     }
     let finished = false
     let rafId = 0
     let pendingFraction = null
+    let previewEl = null
+    let dragLineEl = null
+    let dragLineOrig = null
+    const rootEl = () => rootRef.current
+    const ensurePreviewEl = () => {
+      if (previewEl) return previewEl
+      const root = rootEl()
+      if (!root || !root.ownerDocument) return null
+      if (spec.kind !== 'new-vertical' && spec.kind !== 'new-horizontal') return null
+      const el = root.ownerDocument.createElement('div')
+      el.className = spec.kind === 'new-vertical' ? 'dss-vline' : 'dss-hline'
+      el.setAttribute('data-preview', 'true')
+      el.setAttribute('aria-hidden', 'true')
+      if (spec.kind === 'new-vertical') {
+        const space = root.querySelector('.dss-space')
+        if (!space) return null
+        space.appendChild(el)
+      } else {
+        const colEl = root.querySelector('.dss-column[data-col="' + spec.col + '"]')
+        if (!colEl) return null
+        colEl.appendChild(el)
+      }
+      previewEl = el
+      return el
+    }
+    const applyPreviewDom = (fraction) => {
+      if (!mountedRef.current) return
+      if (spec.kind === 'new-vertical') {
+        const el = ensurePreviewEl()
+        if (el) el.style.left = (fraction * 100) + '%'
+        return
+      }
+      if (spec.kind === 'new-horizontal') {
+        const el = ensurePreviewEl()
+        if (el) el.style.top = (fraction * 100) + '%'
+        return
+      }
+      if (spec.kind === 'vertical' && typeof spec.index === 'number') {
+        if (!dragLineEl) {
+          const root = rootEl()
+          const lines = root ? root.querySelectorAll('.dss-vline:not([data-preview])') : []
+          dragLineEl = lines[spec.index] || null
+          if (dragLineEl) {
+            dragLineOrig = { left: dragLineEl.style.left, attr: dragLineEl.getAttribute('data-dragging') }
+            dragLineEl.setAttribute('data-dragging', 'true')
+          }
+        }
+        if (dragLineEl) dragLineEl.style.left = (fraction * 100) + '%'
+        return
+      }
+      if (spec.kind === 'horizontal' && typeof spec.index === 'number') {
+        if (!dragLineEl) {
+          const root = rootEl()
+          const colEl = root ? root.querySelector('.dss-column[data-col="' + spec.col + '"]') : null
+          const lines = colEl ? colEl.querySelectorAll('.dss-hline:not([data-preview])') : []
+          dragLineEl = lines[spec.index] || null
+          if (dragLineEl) {
+            dragLineOrig = { top: dragLineEl.style.top, attr: dragLineEl.getAttribute('data-dragging') }
+            dragLineEl.setAttribute('data-dragging', 'true')
+          }
+        }
+        if (dragLineEl) dragLineEl.style.top = (fraction * 100) + '%'
+      }
+    }
+    const cleanupPreviewDom = () => {
+      if (previewEl) {
+        try { previewEl.remove() } catch {}
+        previewEl = null
+      }
+      if (dragLineEl) {
+        try {
+          if (dragLineOrig && typeof dragLineOrig.left === 'string' && dragLineOrig.left !== '') dragLineEl.style.left = dragLineOrig.left
+          if (dragLineOrig && typeof dragLineOrig.top === 'string' && dragLineOrig.top !== '') dragLineEl.style.top = dragLineOrig.top
+          dragLineEl.removeAttribute('data-dragging')
+        } catch {}
+        dragLineEl = null
+        dragLineOrig = null
+      }
+    }
     const flushPreview = () => {
       const fraction = pendingFraction
       pendingFraction = null
       if (fraction === null || !mountedRef.current) return
-      setPreview({ kind: spec.kind, index: spec.index, col: spec.col, fraction })
+      applyPreviewDom(fraction)
     }
     const schedulePreview = (fraction) => {
       pendingFraction = fraction
@@ -2381,9 +2771,9 @@ export function SessionSplitRoot(props) {
       try { win.removeEventListener('pointercancel', onCancel) } catch {}
       dssReleasePointer(target, pointerId)
       if (dragCleanupRef.current === cancel) dragCleanupRef.current = null
+      cleanupPreviewDom()
       if (mountedRef.current) {
         setDragging(false)
-        setPreview(null)
       }
       if (commit && lastFraction !== null) {
         try { spec.commit(lastFraction) } catch {}
@@ -2392,14 +2782,14 @@ export function SessionSplitRoot(props) {
     const cancel = () => cleanup(false)
     const onMove = (ev) => {
       if (!matchesPointer(ev)) return
-      const f = readFraction(ev)
+      const f = normalizeFraction(readFraction(ev))
       if (f === null) return
       lastFraction = f
       schedulePreview(f)
     }
     const onUp = (ev) => {
       if (!matchesPointer(ev)) return
-      const f = readFraction(ev)
+      const f = normalizeFraction(readFraction(ev))
       if (f !== null) lastFraction = f
       cleanup(true)
     }
@@ -2413,7 +2803,8 @@ export function SessionSplitRoot(props) {
     try { win.addEventListener('pointercancel', onCancel) } catch {}
     if (mountedRef.current) {
       setDragging(true)
-      setPreview({ kind: spec.kind, index: spec.index, col: spec.col, fraction: lastFraction })
+      // 预览线/拖动线位置由 DOM 直接写入（rAF 合并），避免每帧 setState 重渲染整棵分屏树
+      schedulePreview(lastFraction)
     }
   }
 
@@ -2424,7 +2815,7 @@ export function SessionSplitRoot(props) {
   }
 
   const onVerticalLineDown = (e, index) => {
-    if (verticalAnim) return
+    if (verticalAnimRef.current) return
     const rect = spaceRect()
     if (!rect || !(rect.width > 0)) return
     const getRect = spaceRect
@@ -2456,7 +2847,7 @@ export function SessionSplitRoot(props) {
   }
 
   const onVerticalHandleDown = (e) => {
-    if (verticalAnim) return
+    if (verticalAnimRef.current) return
     const rect = spaceRect()
     if (!rect || !(rect.width > 0)) return
     const getRect = spaceRect
@@ -2468,6 +2859,13 @@ export function SessionSplitRoot(props) {
       rect,
       getRect: getRect,
       initialFraction: 0.5,
+      normalizeFraction: (f) => {
+        const live = liveRef.current
+        const current = live && Array.isArray(live.vertical) ? live.vertical : vertical
+        const range = compressedAddRange(current, rect.width, { minPanePx: 120 })
+        if (!range) return f
+        return Math.min(range.max, Math.max(range.min, f))
+      },
       commit: (fraction) => {
         const current = liveRef.current && Array.isArray(liveRef.current.vertical)
           ? liveRef.current.vertical
@@ -2475,16 +2873,20 @@ export function SessionSplitRoot(props) {
         if (current.length >= MAX_VERTICAL) return
         const latest = getRect()
         const width = latest && latest.width > 0 ? latest.width : rect.width
-        if (!canAddVerticalCompressed(current, fraction, width, { maxVertical: MAX_VERTICAL })) return
+        const range = compressedAddRange(current, width, { minPanePx: 120 })
+        if (!range) return
+        const f = Math.min(range.max, Math.max(range.min, fraction))
+        if (!canAddVerticalCompressed(current, f, width, { maxVertical: MAX_VERTICAL })) return
         const from = [...current, 1]
-        const to = [...current.map(v => v * fraction), fraction]
-        if (typeof addVertical === 'function') addVertical(fraction)
+        const to = [...current.map(v => v * f), f]
+        if (typeof addVertical === 'function') addVertical(f)
         startVerticalAnimation(from, to, 'none')
       },
     })
   }
 
   const onHorizontalLineDown = (e, colIndex, splitIndex) => {
+    if (horizontalAnimRef.current) return
     const colEl = e.currentTarget && e.currentTarget.parentElement ? e.currentTarget.parentElement : null
     const getRect = () => {
       if (!colEl || typeof colEl.getBoundingClientRect !== 'function') return null
@@ -2521,6 +2923,7 @@ export function SessionSplitRoot(props) {
   }
 
   const onHorizontalHandleDown = (e, colIndex) => {
+    if (horizontalAnimRef.current) return
     const colEl = e.currentTarget && e.currentTarget.parentElement ? e.currentTarget.parentElement : null
     const getRect = () => {
       if (!colEl || typeof colEl.getBoundingClientRect !== 'function') return null
@@ -2536,6 +2939,16 @@ export function SessionSplitRoot(props) {
       rect,
       getRect: getRect,
       initialFraction: 0.5,
+      normalizeFraction: (f) => {
+        const live = liveRef.current
+        const liveCol = live && Array.isArray(live.columns) ? live.columns[colIndex] : null
+        const splits = liveCol && Array.isArray(liveCol.splits) ? liveCol.splits : []
+        const range = compressedAddRange(splits, rect.height, { minPanePx: 80 })
+        if (!range) return f
+        const fMin = 1 - range.max
+        const fMax = 1 - range.min
+        return Math.min(fMax, Math.max(fMin, f))
+      },
       commit: (fraction) => {
         const col = liveRef.current && liveRef.current.columns
           ? liveRef.current.columns[colIndex]
@@ -2544,12 +2957,23 @@ export function SessionSplitRoot(props) {
         if (splits.length >= MAX_HORIZONTAL) return
         const latest = getRect()
         const height = latest && latest.height > 0 ? latest.height : rect.height
-        if (canAddHorizontal(splits, fraction, height)) addHorizontal(colIndex, fraction)
+        const range = compressedAddRange(splits, height, { minPanePx: 80 })
+        if (!range) return
+        // 新行在顶部：f 为新行高度比例；既有行压缩到下方 (1 - f)，即 p = 1 - f 落在 range 内
+        const fMin = 1 - range.max
+        const fMax = 1 - range.min
+        const f = Math.min(fMax, Math.max(fMin, fraction))
+        if (!canAddHorizontal(splits, f, height)) return
+        const from = [0, ...splits]
+        const to = [f, ...splits.map(s => f + s * (1 - f))]
+        if (typeof addHorizontal === 'function') addHorizontal(colIndex, f)
+        startHorizontalAnimation(colIndex, from, to)
       },
     })
   }
 
-  const togglePicker = (col, row) => {
+  const togglePicker = (col, row, trigger) => {
+    if (trigger && typeof trigger === 'object') pickerTriggerRef.current = trigger
     setMenuOpen(false)
     const same = !!(picker && picker.col === col && picker.row === row)
     if (same) {
@@ -2625,6 +3049,8 @@ export function SessionSplitRoot(props) {
       if (!event) return
       if (event.isComposing || event.keyCode === 229) return
       if (event.key === 'Enter') {
+        const tgtTag = event.target && typeof event.target.tagName === 'string' ? event.target.tagName.toLowerCase() : ''
+        if (tgtTag && tgtTag !== 'input' && tgtTag !== 'textarea') return
         if (typeof event.preventDefault === 'function') event.preventDefault()
         submitRename()
       } else if (event.key === 'Escape') {
@@ -2691,7 +3117,7 @@ export function SessionSplitRoot(props) {
           'aria-label': dssLabel(t, 'chooseSession'),
           onClick: (event) => {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-            togglePicker(col, row)
+            togglePicker(col, row, event && event.currentTarget)
           },
         }, dssEl('svg', {
           key: 'v-icon',
@@ -2739,6 +3165,8 @@ export function SessionSplitRoot(props) {
     const otherIds = new Set(otherCellSessionIds(columns, col, row))
     const onPickerKeyDown = (event) => {
       if (!event) return
+      const tgtTag = event.target && typeof event.target.tagName === 'string' ? event.target.tagName.toLowerCase() : ''
+      if (tgtTag === 'select' || tgtTag === 'option') return
       if (event.isComposing || event.keyCode === 229) return
       const key = event.key
       if (key === 'Tab') {
@@ -2913,6 +3341,8 @@ export function SessionSplitRoot(props) {
     const emptyPaneText = dssLabel(t, 'emptyPane').replace(/\{v\}/g, 'V').replace(/\{plus\}/g, '+')
     const title = sid ? sessionDisplayTitle(info, workspaceItems, dssLabel(t, 'newSession'), sid) : emptyPaneText
     const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
+    // 聚焦全屏就位（to/steady）后，非聚焦窗格内容卸载：不再渲染其会话/历史，配合 controller 释放引用
+    const hidePaneContent = !!(focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') && !focused)
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)
     const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
@@ -2992,8 +3422,24 @@ export function SessionSplitRoot(props) {
       }, [
         dssEl('path', { key: 'plus', d: 'M12 5v14M5 12h14', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
       ])),
-      ...(sid !== null && sid !== undefined && sid !== ''
-        ? [dssEl('button', {
+      ...(statusKind ? [dssEl('span', {
+        key: 'status',
+        className: 'dss-status',
+        'data-status': statusKind,
+        role: 'status',
+        'aria-label': statusLabel,
+        title: statusLabel,
+      },
+      dssEl('span', { key: 'icon', className: 'dss-status-icon', 'aria-hidden': 'true' }, statusGlyph),
+      dssEl('span', { key: 'label', className: 'dss-status-label' }, statusLabel))] : []),
+      dssEl('div', {
+        key: 'title',
+        className: 'dss-title',
+        title,
+      }, [
+        dssEl('span', { key: 'title', className: 'dss-title-text' }, title),
+        ...(sid !== null && sid !== undefined && sid !== ''
+          ? [dssEl('button', {
           key: 'rename-btn',
           type: 'button',
           className: 'dss-picker-btn dss-rename-btn',
@@ -3018,22 +3464,8 @@ export function SessionSplitRoot(props) {
           d: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
           fill: 'currentColor',
         })))]
-        : []),
-      ...(statusKind ? [dssEl('span', {
-        key: 'status',
-        className: 'dss-status',
-        'data-status': statusKind,
-        role: 'status',
-        'aria-label': statusLabel,
-        title: statusLabel,
-      },
-      dssEl('span', { key: 'icon', className: 'dss-status-icon', 'aria-hidden': 'true' }, statusGlyph),
-      dssEl('span', { key: 'label', className: 'dss-status-label' }, statusLabel))] : []),
-      dssEl('div', {
-        key: 'title',
-        className: 'dss-title',
-        title,
-      }, dssEl('span', { key: 'title', className: 'dss-title-text' }, title)),
+          : []),
+      ]),
       dssEl('div', { key: 'hist-nav', className: 'dss-hist-nav' }, [
         dssEl('button', {
           key: 'hist-back',
@@ -3100,6 +3532,11 @@ export function SessionSplitRoot(props) {
           disabled: singlePane,
           onClick: (event) => {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+            setPicker(null)
+            setPickerQuery('')
+            setPickerActive(-1)
+            setWsPicker(null)
+            setRenameTarget(null)
             if (typeof closeCell === 'function') closeCell(col, row)
           },
         }, dssEl('svg', {
@@ -3131,7 +3568,9 @@ export function SessionSplitRoot(props) {
       ? dssEl('div', { key: 'halo', className: 'dss-active-halo', 'aria-hidden': 'true' })
       : null
     const bodyChildren = []
-    if (sid) {
+    if (hidePaneContent) {
+      bodyChildren.push(dssEl('div', { key: 'suspended', className: 'dss-content-suspended', 'aria-hidden': 'true' }))
+    } else if (sid) {
       const ref = refs.get(sid)
       if (ref) {
         bodyChildren.push(dssEl(MemoPaneConversation, {
@@ -3167,7 +3606,13 @@ export function SessionSplitRoot(props) {
       className: 'dss-pane',
       'data-flash': flashPane && flashPane.col === col && flashPane.row === row ? 'true' : undefined,
       onAnimationEnd: (event) => {
-        if (event && event.animationName && String(event.animationName).includes('dss-pane-flash')) setFlashPane(null)
+        if (event && event.animationName && String(event.animationName).includes('dss-pane-flash')) {
+          if (flashClearRef.current) {
+            clearTimeout(flashClearRef.current)
+            flashClearRef.current = null
+          }
+          setFlashPane(null)
+        }
       },
       'data-active': isActive ? 'true' : undefined,
       'data-focused': focused ? 'true' : undefined,
@@ -3175,6 +3620,13 @@ export function SessionSplitRoot(props) {
       'data-row': row,
       style: focusStyle,
       onPointerDownCapture: (event) => {
+        let clickedClose = false
+        try {
+          const tgt = event && event.target
+          const tEl = tgt && typeof tgt.closest === 'function' ? tgt : (tgt && tgt.parentElement)
+          clickedClose = !!(tEl && typeof tEl.closest === 'function' && tEl.closest('.dss-close-btn'))
+        } catch {}
+        if (clickedClose) return
         activateCell(col, row)
         if (!focused || !focusPane || focusPane.phase === 'closing') return
         try {
@@ -3202,8 +3654,7 @@ export function SessionSplitRoot(props) {
     }, header, pickerNode, wsPickerNode, renameNode, haloNode, body)
   }
 
-  const verticalLayout = verticalAnim && Array.isArray(verticalAnim.value) && verticalAnim.value.length === vertical.length ? verticalAnim.value : vertical
-  const widths = columnWidths(verticalLayout)
+  const widths = columnWidths(vertical)
   const columnNodes = []
   for (let col = 0; col < columns.length; col++) {
     const column = columns[col] || { splits: [], sessions: [null] }
@@ -3229,25 +3680,14 @@ export function SessionSplitRoot(props) {
     }
     const extra = []
     for (let si = 0; si < splits.length; si++) {
-      const dragged = !!(preview && preview.kind === 'horizontal' && preview.col === col && preview.index === si)
-      const fraction = dragged ? preview.fraction : splits[si]
       extra.push(dssEl('div', {
         key: 'hline-' + col + '-' + si,
         className: 'dss-hline',
         role: 'separator',
         'aria-orientation': 'horizontal',
         'aria-label': dssLabel(t, 'splitHandle'),
-        'data-dragging': dragged ? 'true' : undefined,
-        style: { top: (fraction * 100) + '%' },
+        style: { top: (splits[si] * 100) + '%' },
         onPointerDown: (e) => onHorizontalLineDown(e, col, si),
-      }))
-    }
-    if (preview && preview.kind === 'new-horizontal' && preview.col === col) {
-      extra.push(dssEl('div', {
-        key: 'hline-preview-' + col,
-        className: 'dss-hline',
-        'data-preview': 'true',
-        style: { top: (preview.fraction * 100) + '%' },
       }))
     }
     if (splits.length < MAX_HORIZONTAL) {
@@ -3269,25 +3709,14 @@ export function SessionSplitRoot(props) {
 
   const verticalNodes = []
   for (let i = 0; i < vertical.length; i++) {
-    const dragged = !!(preview && preview.kind === 'vertical' && preview.index === i)
-    const fraction = dragged ? preview.fraction : verticalLayout[i]
     verticalNodes.push(dssEl('div', {
       key: 'vline-' + i,
       className: 'dss-vline',
       role: 'separator',
       'aria-orientation': 'vertical',
       'aria-label': dssLabel(t, 'splitHandle'),
-      'data-dragging': dragged ? 'true' : undefined,
-      style: { left: (fraction * 100) + '%' },
+      style: { left: (vertical[i] * 100) + '%' },
       onPointerDown: (e) => onVerticalLineDown(e, i),
-    }))
-  }
-  if (preview && preview.kind === 'new-vertical') {
-    verticalNodes.push(dssEl('div', {
-      key: 'vline-preview',
-      className: 'dss-vline',
-      'data-preview': 'true',
-      style: { left: (preview.fraction * 100) + '%' },
     }))
   }
   if (vertical.length < MAX_VERTICAL) {

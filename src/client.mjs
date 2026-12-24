@@ -8,8 +8,8 @@ import { UI_CSS, SessionSplitRootSafe, SessionSplitPane, SplitToggleButton } fro
 const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale']
 // 宿主 slots.inject 返回非函数时的占位 disposer：保持 !== null 守卫始终成立，避免重复注册。
 const NOOP_DISPOSE = () => {}
-// 样式节点共享引用计数：只删除本插件创建且最后一个实例释放的节点。
-const styleRefs = new WeakMap()
+// 样式节点共享引用计数存于节点自身（跨 HMR/模块实例共享，避免旧实例清理删掉新实例样式）。
+const STYLE_REF_KEY = '__dshSessionSplitStyleRefs'
 
 function apply(ctx) {
   function warn(message, error) {
@@ -37,19 +37,20 @@ function apply(ctx) {
       if (!existing) {
         style.id = 'dsh-session-split-style'
         document.head.appendChild(style)
-        styleRefs.set(style, 1)
-      } else if (styleRefs.has(style)) {
-        styleRefs.set(style, styleRefs.get(style) + 1)
       }
+      const prevRefs = typeof style[STYLE_REF_KEY] === 'number' && style[STYLE_REF_KEY] > 0 ? style[STYLE_REF_KEY] : 0
+      style[STYLE_REF_KEY] = prevRefs + 1
       style.textContent = UI_CSS
+      let released = false
       return () => {
-        const refs = styleRefs.get(style)
-        if (typeof refs !== 'number') return
+        if (released) return
+        released = true
+        const refs = typeof style[STYLE_REF_KEY] === 'number' ? style[STYLE_REF_KEY] : 0
         if (refs <= 1) {
-          styleRefs.delete(style)
+          style[STYLE_REF_KEY] = 0
           try { style.remove() } catch {}
         } else {
-          styleRefs.set(style, refs - 1)
+          style[STYLE_REF_KEY] = refs - 1
         }
       }
     }, 'session-split styles')
@@ -234,6 +235,7 @@ function apply(ctx) {
       }
     }, 'session-split controller')
   } catch (error) {
+    try { controller?.dispose?.() } catch {}
     controller = null
     warn('session-split: controller install failed', error)
     unmountToggle()

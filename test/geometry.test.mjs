@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 const approx = (a, b) => Math.abs(a - b) < 1e-9
-import { clamp, boundaries, columnWidths, cellHeights, verticalMinMax, horizontalMinMax, canAddVertical, canAddHorizontal, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from '../src/geometry.mjs'
+import { clamp, boundaries, columnWidths, cellHeights, verticalMinMax, horizontalMinMax, canAddVertical, canAddHorizontal, compressedAddRange, canAddCompressed, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed } from '../src/geometry.mjs'
 
 test('clamp', () => {
   assert.equal(clamp(0.5, 0.2, 0.8), 0.5)
@@ -99,27 +99,32 @@ test('canAddVertical：自定义阈值', () => {
   assert.equal(canAddVertical([], 0.5, 200, { minPanePx: 120 }), false) // 两侧各 100px < 120
 })
 
-test('canAddHorizontal', () => {
-  assert.equal(canAddHorizontal([], 0.02, 400), false) // 0.02*400=8 < max(24,80)=80
+test('canAddHorizontal（顶部新行 + 压缩既有行到下方的投影校验）', () => {
+  // 新行高度 = f；既有行压缩 (1-f)
+  assert.equal(canAddHorizontal([], 0.02, 400), false) // 新行 8px < 80
   assert.equal(canAddHorizontal([], 0.5, 400), true)
-  assert.equal(canAddHorizontal([], 0.25, 400), true) // 100px ≥ 80
-  assert.equal(canAddHorizontal([], 0.15, 400), false) // 60px < 80
-  assert.equal(canAddHorizontal([], 0.85, 400), false) // (1-0.85)*400=60 < 80
+  assert.equal(canAddHorizontal([], 0.25, 400), true) // 新行 100px, 旧行 300px
+  assert.equal(canAddHorizontal([], 0.15, 400), false) // 新行 60px < 80
+  assert.equal(canAddHorizontal([], 0.85, 400), false) // 旧行 (1-0.85)*400=60 < 80
   assert.equal(canAddHorizontal([], 0, 400), false)
   assert.equal(canAddHorizontal([], 1, 400), false)
-  assert.equal(canAddHorizontal([], 0.5, 200), true) // 上下各 100px ≥ max(24,80)=80
-  // 多横线：已有 [0.5]，在 0.8 处加（距 0.5=120px、距 1=80px）→ true；在 0.5 处 → false
-  assert.equal(canAddHorizontal([0.5], 0.8, 400), true)
-  assert.equal(canAddHorizontal([0.5], 0.5, 400), false)
-  assert.equal(canAddHorizontal([0.2, 0.8], 0.5, 500), true)
-  assert.equal(canAddHorizontal([0.2, 0.4], 0.3, 1000), true) // 落入行内，两侧各 100px ≥ 80
-  assert.equal(canAddHorizontal([0.2, 0.4], 0.21, 1000), false) // 距 0.2 仅 10px < edgePx
+  assert.equal(canAddHorizontal([], 0.5, 200), true) // 新行 100 / 旧行 100
+  // 已有 [0.5]：f=0.5 → 新行 0.5；旧行各 0.5*0.5=0.25 → 100/100/200 → true
+  assert.equal(canAddHorizontal([0.5], 0.5, 400), true)
+  // f=0.8 → 旧行 0.5*0.2=0.1 → 40 < 80 → false
+  assert.equal(canAddHorizontal([0.5], 0.8, 400), false)
+  // f=0.2 → 新行 80；旧行 0.5*0.8=0.4 → 160/160/80 → true
+  assert.equal(canAddHorizontal([0.5], 0.2, 400), true)
+  // 多行 [0.2,0.8]：f=0.5 → 旧行 0.2*0.5=0.1*500=50 < 80 → false
+  assert.equal(canAddHorizontal([0.2, 0.8], 0.5, 500), false)
+  // [0.2,0.4] f=0.3 → 旧行 0.2*0.7=0.14*1000=140,140,420；新行 300 → true
+  assert.equal(canAddHorizontal([0.2, 0.4], 0.3, 1000), true)
+  // f=0.9 → 旧行 0.2*0.1=0.02*1000=20 < 80 → false
+  assert.equal(canAddHorizontal([0.2, 0.4], 0.9, 1000), false)
 })
 
-test('canAddHorizontal：窄列（阈值取 max(edgePx,minPanePx)）', () => {
-  // heightPx=200：max(24,80)=80；0.5 → 上下各 100px ≥ 80 → true
+test('canAddHorizontal：窄列（阈值 minPanePx=80）', () => {
   assert.equal(canAddHorizontal([], 0.5, 200), true)
-  // heightPx=100：0.5 → 上下各 50px < 80 → false
   assert.equal(canAddHorizontal([], 0.5, 100), false)
 })
 
@@ -390,4 +395,35 @@ test('canAddVerticalCompressed：既有列按 fraction 压缩后每列 ≥120px'
   assert.equal(canAddVerticalCompressed([0.3, 0.7], 0.5, 1120, { maxVertical: 2 }), false)
   assert.equal(canAddVerticalCompressed([0.4], 0, 1120), false)
   assert.equal(canAddVerticalCompressed([0.4], 0.6, 0), false)
+})
+
+
+test('compressedAddRange：可行 fraction 区间（旧段压缩与新段均 ≥ minPanePx）', () => {
+  const r1 = compressedAddRange([], 400, { minPanePx: 80 })
+  assert.ok(Math.abs(r1.min - 0.2) < 1e-9 && Math.abs(r1.max - 0.8) < 1e-9)
+  const r2 = compressedAddRange([0.5], 400, { minPanePx: 80 })
+  assert.ok(Math.abs(r2.min - 0.4) < 1e-9 && Math.abs(r2.max - 0.8) < 1e-9)
+  // 空间不足：6 行 × 80px 需要 480px，列高 400 时无法再分
+  assert.equal(compressedAddRange([1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6], 400, { minPanePx: 80 }), null)
+  // 竖线：2 列 1160px → 新旧列 ≥120px
+  const rv = compressedAddRange([0.5], 1160, { minPanePx: 120 })
+  assert.ok(Math.abs(rv.min - 120 / (0.5 * 1160)) < 1e-9 && Math.abs(rv.max - (1 - 120 / 1160)) < 1e-9)
+  assert.equal(canAddCompressed([0.5], rv.min, 1160, { minPanePx: 120 }), true)
+  assert.equal(canAddCompressed([0.5], 0.1, 1160, { minPanePx: 120 }), false)
+})
+
+
+test('审计回归：canAddCompressed/compressedAddRange 受 MIN_FRACTION 约束，canAddHorizontal 拒绝字符串', () => {
+  assert.equal(canAddCompressed([], 0.01, 5000, { minPanePx: 80 }), false)
+  assert.equal(canAddCompressed([], 0.99, 5000, { minPanePx: 80 }), false)
+  // 5000px 高时 80px=0.016 < MIN_FRACTION；可行区间须收窄到 [0.02,0.98]
+  const r = compressedAddRange([], 5000, { minPanePx: 80 })
+  assert.ok(Math.abs(r.min - 0.02) < 1e-9 && Math.abs(r.max - 0.98) < 1e-9)
+  assert.equal(canAddCompressed([], r.min, 5000, { minPanePx: 80 }), true)
+  assert.equal(canAddHorizontal([], '0.5', 400), false)
+  assert.equal(canAddHorizontal([], 0.5, 400), true)
+  // 参数守卫
+  assert.deepEqual(verticalMinMax([0.5], 99, 800), { min: 0, max: 0 })
+  assert.deepEqual(boundaries(null), [0, 1])
+  assert.deepEqual(columnWidths(null), [1])
 })

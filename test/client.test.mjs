@@ -678,7 +678,7 @@ test('UI3 修复项静态断言：列 key、IME、picker 裁剪与焦点、字�
   // 2) picker 与 window Escape 均拦截 IME 组合输入
   const imeGuards = out.match(/event\.isComposing \|\| event\.keyCode === 229/g) || []
   assert.ok(imeGuards.length >= 2, 'onPickerKeyDown 与 window keydown 均须拦截 isComposing/keyCode 229')
-  assert.match(out, /onPickerKeyDown = \(event\) => \{\s*if \(!event\) return;?\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return/, 'onPickerKeyDown 开头须拦截 IME')
+  assert.match(out, /onPickerKeyDown = \(event\) => \{\s*if \(!event\) return;?[\s\S]{0,260}?if \(event\.isComposing \|\| event\.keyCode === 229\) return/, 'onPickerKeyDown 开头须拦截 IME（下拉框守卫之后）')
   assert.match(out, /onKeyDown = \(event\) => \{\s*if \(!event\) return;?\s*if \(event\.isComposing \|\| event\.keyCode === 229\) return/, 'window keydown 开头须拦截 IME')
 
   // 3) picker 小格裁剪
@@ -811,7 +811,7 @@ test('选择器按钮左置与子 agent 会话过滤静态断言', () => {
   assert.ok(src.includes('dss-pane-header-edge'), '最右列最上格标题栏须挂 edge 类')
 
   // 3) 标题仍可省略号截断，picker 按钮 aria 属性不变
-  assert.match(out, /\.dss-title\s*\{[^}]*flex:\s*0 1 auto[^}]*min-width:\s*0/, '.dss-title 须保留 flex: 0 1 auto; min-width: 0')
+  assert.match(out, /\.dss-title\s*\{[^}]*flex:\s*1 1 auto[^}]*min-width:\s*0/, '.dss-title 须占满剩余宽度（flex: 1 1 auto; min-width: 0）')
   assert.ok(out.includes("'aria-haspopup': 'listbox'"), 'picker 按钮 aria-haspopup 不变')
   assert.ok(out.includes("'aria-expanded': pickerOpen ? 'true' : 'false'"), 'picker 按钮 aria-expanded 不变')
   assert.ok(out.includes('.dss-menu, .dss-split-button, .dss-picker, .dss-picker-btn, .dss-rename'), 'popupSelector 仍含 .dss-picker-btn')
@@ -1638,7 +1638,8 @@ test('更名按钮：铅笔图标、当前会话更名弹层与 controller 动�
   assert.ok(src.includes('renameSave') && src.includes('renameCancel'), '更名弹层须有保存/取消按钮')
   assert.ok(src.includes('renameSession(target.sid, value)'), '保存须调用 controller renameSession')
   assert.ok(out.includes('renameSession,'), '控制器 renameSession 须注入根组件')
-  assert.ok(!src.includes("key: 'rename-btn'") || src.includes('sid !== null && sid !== undefined'), '无会话时不显示更名按钮')
+  assert.match(src, /\(sid !== null && sid !== undefined && sid !== ''\s*\?\s*\[dssEl\('button', \{\s*key: 'rename-btn'/, '无会话时（sid 为空）不显示更名按钮')
+  assert.ok(src.includes("dss-rename-btn"), '更名按钮须带 dss-rename-btn 类')
 })
 
 
@@ -1726,11 +1727,11 @@ test('竖线合并重分配：外缘消失均分 0.5、中间列消失均分中�
   assert.match(src, /const target = verticalRebalanceTarget\(current, index, fraction, width\)/, '合并前须计算重分配目标')
   assert.match(src, /const from = current\.filter\(\(_, i\) => i !== index\)/, '须取删线后的剩余竖线比例作为动画起点')
   assert.match(src, /startVerticalRebalance\(from, target\)/, '列消失后须触发竖线重分配动画')
-  assert.match(src, /const duration = 280[\s\S]{0,400}const finish = \(\) => \{[\s\S]{0,300}setVerticalAnim\(null\)[\s\S]{0,300}setVertical\(to\)/, '动画 280ms 结束后须提交目标比例数组')
-  assert.match(src, /const verticalLayout = verticalAnim && Array\.isArray\(verticalAnim\.value\) && verticalAnim\.value\.length === vertical\.length \? verticalAnim\.value : vertical/, '列宽/竖线渲染须使用动画中的临时数组比例')
-  assert.match(src, /columnWidths\(verticalLayout\)/, '列宽须由动画比例计算')
-  assert.match(src, /const fraction = dragged \? preview\.fraction : verticalLayout\[i\]/, '竖线位置须由动画比例计算')
-  assert.ok(src.includes('if (verticalAnim) return'), '重分配动画期间须避免重复拖动')
+  assert.match(src, /if \(mountedRef\.current\) finishCommit\(\)/, '重分配动画 280ms 结束后须提交 setVertical(to)')
+  assert.match(src, /cols\[i\]\.animate\(\[\{ width: \(fromW\[i\] \* 100\) \+ '%' \}, \{ width: \(toW\[i\] \* 100\) \+ '%' \}\]/, '列宽须用 WAAPI 从 from 动画到 to（不每帧 setState）')
+  assert.match(src, /lines\[i\]\.animate\(\[\{ left: \(from\[i\] \* 100\) \+ '%' \}, \{ left: \(to\[i\] \* 100\) \+ '%' \}\]/, '竖线位置须用 WAAPI 从 from 动画到 to')
+  assert.ok(src.includes('if (verticalAnimRef.current) return'), '重分配动画期间须避免重复拖动')
+  assert.ok(!src.includes('setVerticalAnim('), '动画不得每帧 setState')
 })
 
 
@@ -1738,11 +1739,12 @@ test('新增列同步压缩既有列：右侧新列 + 既有列按 fraction 同�
   const src = read('src/ui.mjs')
   const out = read('lib/client.js')
   assert.ok(out.includes('canAddVerticalCompressed'), '构建产物须包含 canAddVerticalCompressed')
-  assert.match(src, /if \(!canAddVerticalCompressed\(current, fraction, width, \{ maxVertical: MAX_VERTICAL \}\)\) return/, '新增列须用压缩合法性检查')
+  assert.match(src, /if \(!canAddVerticalCompressed\(current, f, width, \{ maxVertical: MAX_VERTICAL \}\)\) return/, '新增列须用压缩合法性检查')
+  assert.ok(src.includes('compressedAddRange(current, width, { minPanePx: 120 })'), '新增列须按可行区间夹紧 fraction（与横线共用）')
   assert.match(src, /const from = \[\.\.\.current, 1\]/, '新增列动画起点须把新列放在右缘（第三条边界=1）')
-  assert.match(src, /const to = \[\.\.\.current\.map\(v => v \* fraction\), fraction\]/, '新增列动画终点须按 fraction 压缩既有列并追加新边界')
-  assert.match(src, /addVertical\(fraction\)[\s\S]{0,120}startVerticalAnimation\(from, to, 'none'\)/, '提交新列后须启动压缩动画')
-  assert.match(src, /if \(verticalAnim\) return/, '新增列动画期间须避免重复拖动')
+  assert.match(src, /const to = \[\.\.\.current\.map\(v => v \* f\), f\]/, '新增列动画终点须按 f 压缩既有列并追加新边界')
+  assert.match(src, /addVertical\(f\)[\s\S]{0,120}startVerticalAnimation\(from, to, 'none'\)/, '提交新列后须启动压缩动画')
+  assert.match(src, /if \(verticalAnimRef\.current\) return/, '新增列动画期间须避免重复拖动')
 })
 
 test('窗格历史导航按钮：标题栏右侧左右箭头、无步禁用、中英词条齐全', () => {
@@ -1789,7 +1791,8 @@ test('多横线（每列最多 5 条）与极窄列标题栏自适应静态断�
   assert.match(src, /removeHorizontal\(colIndex, splitIndex, fraction < base \? 1 : 0\)/, '多横线删除须传 splitIndex 与保留方向')
   assert.match(src, /moveHorizontal\(colIndex, splitIndex, result\.fraction\)/, '多横线移动须传 splitIndex')
   assert.match(src, /key: 'hline-' \+ col \+ '-' \+ si/, '多条横线须有独立 key')
-  assert.match(out, /dss-column\[data-compact="true"\] \.dss-title/, '构建产物须含极窄列隐藏标题的规则')
+  assert.match(out, /dss-column\[data-compact="true"\] \.dss-title/, '构建产物须含极窄列标题收缩规则')
+  assert.doesNotMatch(out, /dss-column\[data-compact="true"\] \.dss-title-text\s*\{\s*display:\s*none/, '极窄列不得隐藏标题文字（省略号截断保持可见）')
   assert.match(out, /dss-column\[data-narrow="true"\] \.dss-hist-nav/, '构建产物须含极窄列隐藏历史导航的规则')
   assert.ok(src.includes("el.setAttribute('data-compact', 'true')"), '测量须按列宽写入 data-compact')
   assert.ok(src.includes("el.setAttribute('data-narrow', 'true')"), '测量须按列宽写入 data-narrow')
@@ -1812,4 +1815,131 @@ test('窗格关闭按钮：位于历史进退右侧、关闭当前格并保留�
   assert.match(src, /margin-right:\s*10px;/, '历史/关闭按钮组须整体再左移 5px')
   assert.ok(LOCALES.zh.closePane && LOCALES.en.closePane, 'zh/en 须有 closePane 文案')
   assert.match(out, /closeCell/, '构建产物须包含 closeCell')
+})
+
+
+test('更名按钮移到会话标题后并随标题伸缩；标题始终可见（超长/缩窄省略号截断，不隐藏）', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const titlePos = src.indexOf("className: 'dss-title'")
+  const histPos = src.indexOf("key: 'hist-nav'", titlePos)
+  assert.ok(titlePos >= 0 && histPos > titlePos, '须能定位 .dss-title 到 hist-nav 的渲染块')
+  const titleBlock = src.slice(titlePos, histPos)
+  const textPos = titleBlock.indexOf('dss-title-text')
+  const renamePos = titleBlock.indexOf("key: 'rename-btn'")
+  assert.ok(textPos >= 0, '.dss-title 内须有标题文字')
+  assert.ok(renamePos > textPos, '更名按钮须位于 .dss-title 内、标题文字之后')
+  const hcStart = src.indexOf('const headerChildren = [')
+  const hcEnd = src.indexOf("const header = dssEl('div', { key: 'header'", hcStart)
+  assert.ok(hcStart >= 0 && hcEnd > hcStart, '须能定位 headerChildren 块')
+  const hcBlock = src.slice(hcStart, hcEnd)
+  const titleKeyIdx = hcBlock.indexOf("key: 'title'")
+  assert.ok(titleKeyIdx >= 0, 'headerChildren 须含 title')
+  assert.ok(!hcBlock.slice(0, titleKeyIdx).includes("key: 'rename-btn'"), 'title 之前的左侧按钮区不再含 rename-btn')
+  assert.ok(!src.includes('data-collapsed') && !out.includes('data-collapsed'), '不得再用 data-collapsed 整体隐藏标题')
+  assert.ok(!/\.dss-title-text\s*\{\s*display:\s*none/.test(src), '不得用 display:none 隐藏标题文字')
+  assert.match(out, /\.dss-title-text\s*\{[^}]*text-overflow:\s*ellipsis/, '标题超长/缩窄须用省略号截断')
+  assert.match(out, /\.dss-title-text\s*\{[^}]*overflow:\s*hidden/, '标题文字容器须 overflow:hidden')
+  assert.ok(src.includes('scrollWidth > text.clientWidth'), '须测量标题文字是否溢出（决定状态胶囊是否让位）')
+  assert.ok(src.includes("header.setAttribute('data-status-compact', 'true')"), '空间不足时状态胶囊文字让位')
+  assert.ok(!src.includes("setAttribute('data-collapsed', 'true')"), '不得标记 data-collapsed')
+  assert.ok(src.includes('}, [columnsState, byIdState, statusMap, workspaceItems])'), '状态变化（运行中/已完成胶囊出现或消失）与工作区标题变化须触发标题折叠重测')
+  assert.ok(src.includes("header.setAttribute('data-status-compact', 'true')"), '标题空间不足时须先让状态胶囊文字让位（保留图标与状态色）再考虑隐藏标题')
+  assert.ok(out.includes('.dss-pane-header[data-status-compact="true"] .dss-status-label { display: none; }'), '构建产物须含状态胶囊文字让位样式')
+  assert.ok(src.indexOf("el.setAttribute('data-compact'") < src.indexOf('scheduleTitleCollapse()', src.indexOf('const measure = () => {')), 'measure 中须先更新 compact 再调度标题折叠（rAF 合并）')
+  assert.doesNotMatch(out, /dss-column\[data-compact="true"\] \.dss-title-text\s*\{\s*display:\s*none/, '极窄列也不隐藏标题文字')
+})
+
+
+test('新增横线弹性压缩动画：顶部新行 f 展开 + 既有行按 (1-f) 压缩到下方（与新增列镜像）', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  assert.ok(src.includes('startHorizontalAnimation'), '须有横线压缩动画入口')
+  assert.ok(src.includes('const from = [0, ...splits]'), '横线动画起点：新行从顶部 0 展开')
+  assert.ok(src.includes('const to = [f, ...splits.map(s => f + s * (1 - f))]'), '横线动画终点：顶部新行 f + 既有行压缩到下方 (1-f)')
+  assert.ok(src.includes('compressedAddRange(splits, height, { minPanePx: 80 })'), '新增横线须按可行区间夹紧 fraction（与竖线共用同一策略）')
+  assert.ok(src.includes('const fMin = 1 - range.max') && src.includes('const fMax = 1 - range.min'), '顶部新行方向：f = 1 - p（p 为旧行压缩系数）')
+  assert.match(src, /startHorizontalAnimation\(colIndex, from, to\)/, '提交横线后启动压缩动画')
+  assert.match(src, /panes\[i\]\.animate\(\[\{ height: \(fromH\[i\] \* 100\) \+ '%' \}, \{ height: \(toH\[i\] \* 100\) \+ '%' \}\]/, '行高须用 WAAPI 从 fromH 动画到 toH')
+  assert.match(src, /hlines\[i\]\.animate\(\[\{ top: \(from\[i\] \* 100\) \+ '%' \}, \{ top: \(to\[i\] \* 100\) \+ '%' \}\]/, '横线位置须用 WAAPI 从 from 动画到 to')
+  assert.ok(src.includes('if (horizontalAnimRef.current) return'), '横线动画期间避免重复拖动')
+  assert.ok(!src.includes('const animSplits ='), '横线动画不得每帧 setState 重渲染')
+  assert.ok(out.includes('startHorizontalAnimation'), '构建产物须包含横线压缩动画')
+})
+
+
+test('新增横线与竖线共用同一压缩追加策略与可行区间（compressedAddRange/canAddCompressed）', () => {
+  const core = read('src/core.mjs')
+  const geo = read('src/geometry.mjs')
+  assert.ok(core.includes('function appendCompressed(positions, fraction)'), 'core 须有共用 appendCompressed 压缩追加算法')
+  assert.ok(core.includes('appendCompressed(state.vertical, fraction)'), '竖线新增须用共用 appendCompressed')
+  assert.ok(core.includes('fraction + s * (1 - fraction)'), '横线新增须为顶部新行 + 旧行压缩映射（与竖线镜像）')
+  assert.ok(geo.includes('export function canAddCompressed('), 'geometry 须有共用 canAddCompressed')
+  assert.ok(geo.includes('export function compressedAddRange('), 'geometry 须有可行区间 compressedAddRange')
+  assert.ok(geo.includes('canAddCompressed(vertical, fraction, widthPx') && geo.includes('canAddCompressed(splits, 1 - fraction, heightPx'), '竖线与横线校验须共用 canAddCompressed（横线方向镜像）')
+})
+
+
+test('审计回归 UI：关闭窗格不激活/聚焦失效退出、历史迁移、键盘弹层隔离、flash 兜底、预览夹紧', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(src.includes("tEl.closest('.dss-close-btn')"), '关闭按钮点击不得先激活该格（避免劫持 active）')
+  assert.ok(src.includes('focusPane.colObj && columnsState[focusPane.col] !== focusPane.colObj'), '聚焦窗格失效（关闭/删列/插行）须退出聚焦')
+  assert.ok(src.includes('colObj: columns[col]'), '须记录聚焦列对象身份用于失效判定')
+  assert.ok(src.includes('prevKeyBySid'), '历史须按会话身份跟随结构变化迁移')
+  assert.ok(src.includes('histBlockedRef.current.clear()'), '布局变化后须清除 blocked 历史集合')
+  assert.ok(src.includes("tgtTag === 'select' || tgtTag === 'option'"), '选择器键盘处理须放行下拉框')
+  assert.ok(src.includes("if (tgtTag && tgtTag !== 'input' && tgtTag !== 'textarea') return"), '重命名 Enter 只在输入框生效')
+  assert.ok(src.includes('flashClearRef') && src.includes('}, 2600)'), 'flash 须有 2600ms 兜底清除（reduced-motion）')
+  assert.ok(src.includes('const isFocusCol = !!(fp && fp.phase'), '聚焦列须豁免 compact/narrow')
+  assert.ok(src.includes('if (syncRetryCount >= syncRetryBudget) return') && src.includes("typeof MutationObserver === 'function' ? 20 : 150"), '空窗格同步重试须有上限（有观察者时降为 4s 兜底）')
+  assert.ok(src.includes('const togglePicker = (col, row, trigger) => {'), 'togglePicker 须记录触发元素')
+  assert.ok(src.includes('normalizeFraction: (f) => {') && src.includes('let lastFraction = normalizeFraction(readFraction(e))'), '新增线拖动预览须按可行区间夹紧')
+  assert.ok(src.includes("header.removeAttribute('data-status-compact')"), '标题隐藏后状态胶囊文字须恢复')
+})
+
+
+test('资源回收与效率：标题测量 rAF 合并/批量读写/清理，历史栈封顶，tabs 重试回收', () => {
+  const src = read('src/ui.mjs')
+  const picker = read('src/picker.mjs')
+  const ctrl = read('src/controller.mjs')
+  assert.ok(src.includes('const titleSyncRafRef = React.useRef(0)'), '标题折叠重测须 rAF 合并（每帧至多一次）')
+  assert.ok(src.includes('const scheduleTitleCollapse = (cols) => {'), '须有 rAF 合并调度入口（支持按列 dirty）')
+  assert.ok(src.includes('titleSyncRafRef.current = win.requestAnimationFrame'), '须按帧合并标题测量')
+  assert.ok(src.includes('win.cancelAnimationFrame(titleSyncRafRef.current)'), '卸载/重跑须取消待执行 rAF')
+  assert.ok(src.includes('const items = []'), '标题测量须批量化（先批量读再一次写），避免逐格强制布局')
+  assert.ok(src.includes('pendingTitleColsRef') && src.includes('scheduleTitleCollapse(dirty)'), '仅有列变化时只重测变化列（按 data-col 选择）')
+  assert.ok(src.includes("root.querySelectorAll('.dss-column[data-col=\"' + c + '\"]')"), '按列选择标题避免 36 格全量遍历')
+  assert.ok(src.includes('const widths = []'), '列宽须批量读取后再写 compact/narrow，减少读写交错')
+  assert.ok(src.includes("if (flashClearRef.current) {\n            clearTimeout(flashClearRef.current)"), 'flash 动画结束须清理兜底定时器')
+  assert.ok(picker.includes('const trimTail = (arr) => (arr.length > PANE_HISTORY_LIMIT'), 'paneHistoryMove 两侧栈须封顶')
+  assert.ok(ctrl.includes('const tabsRetryTimers = new Set()') && ctrl.includes('function clearTabsRetry()'), 'tabs 重试定时器须可集中清理')
+  assert.ok(ctrl.includes('if (restoreRetryCount >= RESTORE_RETRY_MAX) return'), 'tabs 恢复重试须有上限')
+  assert.ok(ctrl.includes('clearTabsRetry()') && ctrl.includes('tabsRetryTimers.clear()'), 'disable/dispose 须清理 tabs 重试定时器')
+})
+
+
+test('效率优化：动画/拖动预览 DOM 化（不每帧 setState）、标题按列重测、composer 重试事件驱动', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(!src.includes('setPreview('), '拖动预览不得每帧 setState')
+  assert.ok(!src.includes('setVerticalAnim(') && !src.includes('setHorizontalAnim('), '压缩动画不得每帧 setState')
+  assert.ok(src.includes('applyPreviewDom') && src.includes('cleanupPreviewDom'), '预览线须 DOM 直写并在结束时清理')
+  assert.ok(src.includes('previewEl') && src.includes('previewEl.remove()'), '新增线预览元素须移除')
+  assert.ok(src.includes('dragLineOrig') && src.includes('dragLineEl.removeAttribute'), '拖动已有线须恢复原位与高亮')
+  assert.ok(src.includes("cols[i].animate([{ width: (fromW[i] * 100) + '%'"), '列宽动画须走 WAAPI')
+  assert.ok(src.includes('if (commit === \'set\') {') && src.includes('if (mountedRef.current) finishCommit()'), '重分配动画结束须提交 setVertical')
+})
+
+
+test('内存回收：聚焦模式卸载非聚焦窗格内容并释放其会话引用', () => {
+  const src = read('src/ui.mjs')
+  const ctrl = read('src/controller.mjs')
+  assert.ok(src.includes('setFocusedCell') && src.includes('clearFocusedCell'), 'UI 须在聚焦/退出时通知 controller 聚焦会话')
+  assert.ok(src.includes('const hidePaneContent = !!(focusPane && (focusPane.phase === \'to\' || focusPane.phase === \'steady\') && !focused)'), '聚焦全屏就位后非聚焦窗格内容须卸载')
+  assert.ok(src.includes("className: 'dss-content-suspended'"), '非聚焦窗格须渲染轻量占位而非会话内容')
+  assert.ok(src.includes('setFocusedCell(focusPane.col, focusPane.row)'), '聚焦就位后须设置聚焦会话（释放其余会话引用）')
+  assert.ok(src.includes('try { clearFocusedCell() } catch {}'), '退出聚焦/卸载须清除聚焦状态')
+  assert.match(src, /if \(focusPane\.phase !== 'to' && focusPane\.phase !== 'steady'\) return undefined/, '仅在聚焦稳态/to 相位释放（等内容卸载后再 release）')
+  assert.ok(ctrl.includes('let focusedCell = null'), 'controller 须记录聚焦格')
+  assert.ok(ctrl.includes('if (focus && (cell.col !== focus.col || cell.row !== focus.row)) continue'), 'controller 须只保留聚焦格会话引用')
+  assert.ok(ctrl.includes('function setFocusedCell(col, row)') && ctrl.includes('function clearFocusedCell()'), 'controller 须暴露聚焦引用控制 action')
 })

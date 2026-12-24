@@ -130,6 +130,8 @@ export function createController(deps) {
   let noticeTimer = null
   let lastMainId = null
   let internalMainId = null
+  // 聚焦模式：只保留聚焦格会话的引用，其余窗格会话 release（触发 DSH 会话历史 teardown，降低渲染进程内存）
+  let focusedCell = null
   let syncing = false
   let syncAgain = false
   let wasReady = false
@@ -146,6 +148,12 @@ export function createController(deps) {
   let publishedState = state
   let publishedRefs = new Map()
   let publishedNotice = notice
+  let noticeSeq = 0
+  let publishedNoticeSeq = 0
+  function setNotice(text) {
+    notice = text
+    if (text !== '') noticeSeq += 1
+  }
 
   function clearNoticeTimer() {
     if (noticeTimer === null) return
@@ -162,7 +170,7 @@ export function createController(deps) {
       timers.delete(timer)
       if (noticeTimer === timer) noticeTimer = null
       if (disposed || notice === '') return
-      notice = ''
+      setNotice('')
       commit()
     }, NOTICE_TTL_MS)
     if (timer && typeof timer.unref === 'function') timer.unref()
@@ -173,11 +181,13 @@ export function createController(deps) {
   function commit() {
     const changed = state !== publishedState
       || notice !== publishedNotice
+      || noticeSeq !== publishedNoticeSeq
       || !mapsEqual(publishedRefs, refs)
     if (!changed) return
-    const noticeChanged = notice !== publishedNotice
+    const noticeChanged = notice !== publishedNotice || noticeSeq !== publishedNoticeSeq
     publishedState = state
     publishedNotice = notice
+    publishedNoticeSeq = noticeSeq
     publishedRefs = new Map(refs)
     store.set({ ...state, refs: new Map(refs), notice })
     persist()
@@ -193,16 +203,45 @@ export function createController(deps) {
   }
 
   function restoreTabsIfNeeded() {
-    if (state.tabsSaved === true) {
-      const snap = tabs?.snapshot?.()
-      if (snap) tabs.enable(true)
-      state = { ...state, tabsSaved: false }
-    }
+    if (state.tabsSaved !== true) return false
+    const snap = tabs?.snapshot?.()
+    if (!snap) return false
+    tabs.enable(true)
+    state = { ...state, tabsSaved: false }
+    restoreRetryCount = 0
+    return true
+  }
+
+  let restoreTimer = null
+  let restoreRetryCount = 0
+  const RESTORE_RETRY_MAX = 15
+  function scheduleRestoreRetry() {
+    if (restoreTimer !== null || disposed) return
+    if (typeof setTimeout !== 'function') return
+    if (restoreRetryCount >= RESTORE_RETRY_MAX) return
+    restoreRetryCount += 1
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      if (restoreTimer === timer) restoreTimer = null
+      if (disposed) return
+      checkTabs()
+    }, 2000)
+    if (timer && typeof timer.unref === 'function') timer.unref()
+    restoreTimer = timer
+    timers.add(timer)
   }
 
   function checkTabs() {
     if (disposed) return
-    if (!state.enabled) return
+    if (!state.enabled) {
+      if (restoreTabsIfNeeded()) {
+        commit()
+        flushPersist()
+      } else if (state.tabsSaved === true) {
+        scheduleRestoreRetry()
+      }
+      return
+    }
     disableTabsIfNeeded()
     commit()
   }
@@ -275,13 +314,23 @@ export function createController(deps) {
         const next = core.openSession(state, currentId)
         if (next !== state) state = next
       }
-      lastMainId = currentId
+      // 停用期间不更新 lastMainId：enable() 时按当前宿主主会话重新入格
+      if (state.enabled) lastMainId = currentId
     }
 
-    // refs：仅在启用且列表就绪时保留格中存在的会话引用
+    // 聚焦格失效（关闭/删列等）时清除聚焦，避免误释放全部引用
+    if (focusedCell) {
+      const fc = state.columns[focusedCell.col]
+      if (!(fc && Array.isArray(fc.sessions) && focusedCell.row >= 0 && focusedCell.row < fc.sessions.length)) {
+        focusedCell = null
+      }
+    }
+    // refs：仅在启用且列表就绪时保留格中存在的会话引用；聚焦模式只保留聚焦格会话
     if (state.enabled && ready) {
       const targetIds = new Set()
+      const focus = focusedCell
       for (const cell of core.allCells(state)) {
+        if (focus && (cell.col !== focus.col || cell.row !== focus.row)) continue
         if (cell.id !== null && Object.prototype.hasOwnProperty.call(byId, cell.id)) {
           targetIds.add(cell.id)
         }
@@ -293,13 +342,13 @@ export function createController(deps) {
           refs.set(id, ref)
           if (ref?.ready && typeof ref.ready.catch === 'function') {
             ref.ready.catch((err) => {
-              if (disposed) return
-              notice = err?.message ? String(err.message) : '会话不可用'
+              if (disposed || refs.get(id) !== ref) return
+              setNotice(err?.message ? String(err.message) : '会话不可用')
               commit()
             })
           }
         } catch (err) {
-          notice = err?.message ? String(err.message) : '会话不可用'
+          setNotice(err?.message ? String(err.message) : '会话不可用')
         }
       }
       for (const [id, ref] of [...refs.entries()]) {
@@ -334,7 +383,7 @@ export function createController(deps) {
     }
     sync()
     if (openError) {
-      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      setNotice(openError?.message ? String(openError.message) : '切换会话失败')
       commit()
     }
   }
@@ -363,7 +412,7 @@ export function createController(deps) {
     }
     sync()
     if (openError) {
-      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      setNotice(openError?.message ? String(openError.message) : '切换会话失败')
       commit()
     }
   }
@@ -388,19 +437,51 @@ export function createController(deps) {
   async function createSessionInWorkspace(col, row, workspaceId) {
     if (disposed || !workspaceId) return null
     if (!uiWorkspace || typeof uiWorkspace.connectWorkspace !== 'function') {
-      notice = '工作区服务不可用'
+      setNotice('工作区服务不可用')
       commit()
       return null
     }
+    const targetCol = Number.isInteger(col) && col >= 0 && col < state.columns.length &&
+      Number.isInteger(row) && row >= 0 && row < state.columns[col].sessions.length
+      ? state.columns[col]
+      : null
     try {
       const id = await uiWorkspace.connectWorkspace(workspaceId)
       if (disposed) return null
       if (id === null || id === undefined) return null
-      doSetCellSession(col, row, id)
+      const targetStill = targetCol !== null && state.columns[col] === targetCol &&
+        Number.isInteger(row) && row >= 0 && row < targetCol.sessions.length
+      if (targetStill) {
+        doSetCellSession(col, row, id)
+        return id
+      }
+      // 布局在 await 期间变化：优先放入空格，没有空格则放入当前激活格，避免静默丢失或覆盖
+      let placed = false
+      for (let ci = 0; ci < state.columns.length && !placed; ci++) {
+        const colObj = state.columns[ci]
+        const sessions = colObj && Array.isArray(colObj.sessions) ? colObj.sessions : []
+        for (let ri = 0; ri < sessions.length; ri++) {
+          if (sessions[ri] == null) {
+            doSetCellSession(ci, ri, id)
+            placed = true
+            break
+          }
+        }
+      }
+      if (!placed) {
+        const activeCol = state.active && Number.isInteger(state.active.col) ? state.active.col : 0
+        const activeRow = state.active && Number.isInteger(state.active.row) ? state.active.row : 0
+        const colObj = state.columns[activeCol]
+        const rowSafe = colObj && Array.isArray(colObj.sessions) && activeRow >= 0 && activeRow < colObj.sessions.length ? activeRow : 0
+        if (colObj) doSetCellSession(activeCol, rowSafe, id)
+        else doSetCellSession(0, 0, id)
+      }
+      setNotice('窗格布局已变化，新会话已放入可用窗格')
+      commit()
       return id
     } catch (err) {
       if (disposed) return null
-      notice = err?.message ? String(err.message) : '新建会话失败'
+      setNotice(err?.message ? String(err.message) : '新建会话失败')
       commit()
       return null
     }
@@ -413,7 +494,7 @@ export function createController(deps) {
     if (!clean) return false
     try {
       if (!sessions || typeof sessions.using !== 'function') {
-        notice = '会话服务不可用'
+        setNotice('会话服务不可用')
         commit()
         return false
       }
@@ -424,14 +505,14 @@ export function createController(deps) {
       )
       if (!result || result.ok !== true) {
         if (disposed) return false
-        notice = result && result.error && result.error.message ? String(result.error.message) : '重命名失败'
+        setNotice(result && result.error && result.error.message ? String(result.error.message) : '重命名失败')
         commit()
         return false
       }
       return true
     } catch (err) {
       if (disposed) return false
-      notice = err?.message ? String(err.message) : '重命名失败'
+      setNotice(err?.message ? String(err.message) : '重命名失败')
       commit()
       return false
     }
@@ -483,13 +564,17 @@ export function createController(deps) {
     for (const cell of core.allCells(state)) {
       if (cell.id !== null) removed.delete(cell.id)
     }
+    const prevNotice = notice
     const openError = syncHostMainToVisibleSession()
     sync()
-    if (removed.size > 0) {
-      notice = '已移除列：会话仍在左侧会话列表，可重新添加'
+    const syncError = notice !== prevNotice && notice !== '' ? notice : ''
+    if (openError || syncError) {
+      if (openError) setNotice(openError?.message ? String(openError.message) : '切换会话失败')
       commit()
-    } else if (openError) {
-      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      return
+    }
+    if (removed.size > 0) {
+      setNotice('已移除列：会话仍在左侧会话列表，可重新添加')
       commit()
     }
   }
@@ -505,13 +590,17 @@ export function createController(deps) {
     for (const cell of core.allCells(state)) {
       if (cell.id !== null) removed.delete(cell.id)
     }
+    const prevNotice = notice
     const openError = syncHostMainToVisibleSession()
     sync()
-    if (removed.size > 0) {
-      notice = '已关闭窗格：会话仍在左侧会话列表，可重新添加'
+    const syncError = notice !== prevNotice && notice !== '' ? notice : ''
+    if (openError || syncError) {
+      if (openError) setNotice(openError?.message ? String(openError.message) : '切换会话失败')
       commit()
-    } else if (openError) {
-      notice = openError?.message ? String(openError.message) : '切换会话失败'
+      return
+    }
+    if (removed.size > 0) {
+      setNotice('已关闭窗格：会话仍在左侧会话列表，可重新添加')
       commit()
     }
   }
@@ -529,10 +618,12 @@ export function createController(deps) {
     const next = core.removeHorizontal(state, col, splitIndex, keepRow)
     if (next === state) return
     state = next
+    const prevNotice = notice
     const openError = syncHostMainToVisibleSession()
     sync()
-    if (openError) {
-      notice = openError?.message ? String(openError.message) : '切换会话失败'
+    const syncError = notice !== prevNotice && notice !== '' ? notice : ''
+    if (openError || syncError) {
+      if (openError) setNotice(openError?.message ? String(openError.message) : '切换会话失败')
       commit()
     }
   }
@@ -543,7 +634,14 @@ export function createController(deps) {
     if (keepId === null) keepId = uiMainId()
     const next = core.resetLayout(state, keepId)
     if (next !== state) state = next
+    const prevNotice = notice
+    const openError = syncHostMainToVisibleSession()
     sync()
+    const syncError = notice !== prevNotice && notice !== '' ? notice : ''
+    if (openError || syncError) {
+      if (openError) setNotice(openError?.message ? String(openError.message) : '切换会话失败')
+      commit()
+    }
   }
 
   function setInputHeight(value) {
@@ -564,21 +662,29 @@ export function createController(deps) {
 
   function dismissNotice() {
     if (disposed || notice === '') return
-    notice = ''
+    setNotice('')
     commit()
   }
 
   function notify(message) {
     if (disposed) return
-    notice = typeof message === 'string' && message !== '' ? String(message) : ''
+    setNotice(typeof message === 'string' && message !== '' ? String(message) : '')
     commit()
   }
 
   function enable() {
     if (disposed || state.enabled) return
+    restoreRetryCount = 0
     state = core.setEnabled(state, true)
-    const ensured = core.ensureCurrentCell(state, uiMainId())
-    if (ensured !== state) state = ensured
+    const currentMain = uiMainId()
+    if (currentMain) {
+      const opened = core.openSession(state, currentMain)
+      if (opened !== state) state = opened
+      lastMainId = currentMain
+    } else {
+      const ensured = core.ensureCurrentCell(state, currentMain)
+      if (ensured !== state) state = ensured
+    }
     disableTabsIfNeeded()
     scheduleTabsRetry()
     startWatch()
@@ -596,21 +702,36 @@ export function createController(deps) {
     state = core.setEnabled(state, false)
     internalMainId = null
     lastMainId = null
-    restoreTabsIfNeeded()
+    focusedCell = null
+    clearTabsRetry()
+    restoreRetryCount = 0
+    const restored = restoreTabsIfNeeded()
+    if (!restored && state.tabsSaved === true) scheduleRestoreRetry()
     onSlotChange?.(false)
     releaseAllRefs()
     commit()
     flushPersist()
   }
 
+  const tabsRetryTimers = new Set()
+  function clearTabsRetry() {
+    for (const timer of tabsRetryTimers) {
+      try { clearTimeout(timer) } catch {}
+      timers.delete(timer)
+    }
+    tabsRetryTimers.clear()
+  }
   function scheduleTabsRetry() {
+    clearTabsRetry()
     for (const ms of [50, 500, 2000]) {
       const timer = setTimeout(() => {
+        tabsRetryTimers.delete(timer)
         timers.delete(timer)
         checkTabs()
       }, ms)
       if (timer && typeof timer.unref === 'function') timer.unref()
       timers.add(timer)
+      tabsRetryTimers.add(timer)
     }
   }
 
@@ -642,6 +763,14 @@ export function createController(deps) {
       checkTabs()
       scheduleTabsRetry()
       startWatch()
+    } else if (state.tabsSaved === true) {
+      restoreRetryCount = 0
+      if (restoreTabsIfNeeded()) {
+        commit()
+        flushPersist()
+      } else {
+        scheduleRestoreRetry()
+      }
     }
   }
 
@@ -657,9 +786,11 @@ export function createController(deps) {
     }
     unsubs.length = 0
     clearWatch()
+    clearTabsRetry()
     for (const timer of timers) clearTimeout(timer)
     timers.clear()
     noticeTimer = null
+    if (restoreTimer !== null) { clearTimeout(restoreTimer); timers.delete(restoreTimer); restoreTimer = null }
     if (state.tabsSaved === true) restoreTabsIfNeeded()
     releaseAllRefs()
     if (state.enabled) onSlotChange?.(false)
@@ -685,10 +816,28 @@ export function createController(deps) {
     else if (off && typeof off.unsubscribe === 'function') unsubs.push(() => off.unsubscribe())
   }
 
+  function setFocusedCell(col, row) {
+    if (disposed) return
+    if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0) return
+    const colObj = state.columns[col]
+    if (!(colObj && Array.isArray(colObj.sessions) && row < colObj.sessions.length)) return
+    if (focusedCell && focusedCell.col === col && focusedCell.row === row) return
+    focusedCell = { col, row }
+    sync()
+  }
+
+  function clearFocusedCell() {
+    if (disposed || focusedCell === null) return
+    focusedCell = null
+    sync()
+  }
+
   return {
     store,
     actions: {
       addVertical,
+      setFocusedCell,
+      clearFocusedCell,
       dismissNotice,
       notify,
       moveVertical,

@@ -128,6 +128,27 @@ def render_markdown(path: Path, lang: str) -> str:
     text = text.replace("](VERSION_LOG.md)", "](/version-log/)")
     md = markdown.Markdown(extensions=["tables", "fenced_code", "sane_lists", "nl2br"])
     body = md.convert(text)
+    # 文档页图片懒加载/异步解码：每页 17–21 张 2K 标注图，避免多标签恢复时同时解码导致 Safari 高 CPU/内存
+    body = re.sub(r'<img ', '<img loading="lazy" decoding="async" ', body)
+    # 补 width/height（CSS 仍 max-width:100%;height:auto）：加载前占位，避免 20 张大图导致布局抖动/重排
+    def _img_size(m):
+        tag = m.group(0)
+        if 'width=' in tag and 'height=' in tag:
+            return tag
+        sm = re.search(r'src="(/images/[^"]+)"', tag)
+        if not sm:
+            return tag
+        fp = ROOT / "docs" / "images" / sm.group(1).split("/")[-1]
+        if not fp.exists():
+            return tag
+        try:
+            from PIL import Image
+            with Image.open(fp) as im:
+                w, h = im.size
+        except Exception:
+            return tag
+        return tag[:-1] + f' width="{w}" height="{h}">'
+    body = re.sub(r'<img\b[^>]*>', _img_size, body)
     # The README title is already shown as the page heading; keep it inside the article.
     return body
 
@@ -214,6 +235,11 @@ def main():
     shutil.copy2(ROOT / "icon.svg", OUT / "icon.svg")
     for img in (ROOT / "docs" / "images").glob("*.png"):
         shutil.copy2(img, OUT / "images" / img.name)
+    # design 文档页及其独立图片资源（从内嵌 base64 提取；站点外链接 /design-art/*）
+    if (ROOT / "docs" / "design-art").is_dir():
+        shutil.copytree(ROOT / "docs" / "design-art", OUT / "design-art")
+    if (ROOT / "design.html").exists():
+        shutil.copy2(ROOT / "design.html", OUT / "design.html")
     print("built", OUT)
 
 

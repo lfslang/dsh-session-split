@@ -84,7 +84,9 @@ test('client：页面卸载 flush 持久化，样式节点按引用计数释放'
   assert.ok(src.includes("'pagehide'"))
   assert.ok(src.includes("'beforeunload'"))
   assert.ok(src.includes('flushPersist'))
-  assert.ok(src.includes('new WeakMap()'))
+  assert.ok(src.includes('__dshSessionSplitStyleRefs'), '样式引用计数须存于节点（跨 HMR 共享）')
+  assert.ok(src.includes('let released = false'), '样式 cleanup 须幂等')
+  assert.ok(src.includes('controller?.dispose?.()'), 'effect 安装失败须释放已建 controller')
 })
 
 test('locales：删除未消费 openMenu，增加 dismissNotice', () => {
@@ -137,5 +139,6 @@ test('package.json：发布钩子、文档清单与 docs 收窄', () => {
 test('UI：MutationObserver 只对 composer 相关 DOM 变化触发 probe，避免流式消息每帧探测', () => {
   const src = read('src/ui.mjs')
   assert.ok(src.includes('mutationsTouchComposer'), '须过滤与 composer 无关的子树变更')
-  assert.ok(src.includes('if (!mutationsTouchComposer(mutations)) return'))
+  assert.ok(src.includes('if (!mutationsTouchComposer(mutations)) {'), '未观察 composer 时允许任意变化触发 probe；观察后仅 composer 相关变化触发')
+  assert.ok(src.includes('if (observedComposer) return'), '已观察到 composer 后过滤非 composer 变化')
 })

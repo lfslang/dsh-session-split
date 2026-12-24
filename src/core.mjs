@@ -189,10 +189,23 @@ export function setHaloLevel(state, value) {
   return { ...state, haloLevel: next }
 }
 
+// 新增分割线（列/行共用同一策略）：既有位置按 fraction 同比例压缩，末尾追加 fraction；
+// 压缩后无法保持严格递增则返回 null（调用方返回原 state）。
+function appendCompressed(positions, fraction) {
+  const next = positions.map(v => clampFraction(v * fraction))
+  for (let i = 1; i < next.length; i++) {
+    if (!(next[i - 1] < next[i])) return null
+  }
+  if (next.length > 0 && !(next[next.length - 1] < fraction)) return null
+  return [...next, fraction]
+}
+
 export function addVertical(state, fraction) {
   if (state.vertical.length >= MAX_VERTICAL || state.columns.length >= MAX_COLUMNS || !isFraction(fraction)) return state
+  if (fraction < MIN_FRACTION || fraction > 1 - MIN_FRACTION) return state
   // 新增列：既有列整体按 fraction 同比例压缩到 [0, fraction]，右侧 [fraction, 1] 追加新空列。
-  const vertical = [...state.vertical.map(v => clampFraction(v * fraction)), fraction]
+  const vertical = appendCompressed(state.vertical, fraction)
+  if (vertical === null) return state
   const last = state.columns[state.columns.length - 1] || emptyColumn()
   const lastSplits = Array.isArray(last.splits) ? last.splits : []
   const newCol = { splits: [...lastSplits], sessions: lastSplits.map(() => null).concat([null]) }
@@ -203,6 +216,7 @@ export function addVertical(state, fraction) {
 export function moveVertical(state, index, fraction) {
   if (!Number.isInteger(index) || index < 0 || index >= state.vertical.length) return state
   if (!isFraction(fraction)) return state
+  if (fraction < MIN_FRACTION || fraction > 1 - MIN_FRACTION) return state
   if (state.vertical[index] === fraction) return state
   const left = index === 0 ? 0 : state.vertical[index - 1]
   const right = index === state.vertical.length - 1 ? 1 : state.vertical[index + 1]
@@ -217,6 +231,7 @@ export function setVertical(state, vertical) {
   if (!Array.isArray(vertical) || vertical.length !== state.vertical.length) return state
   for (let i = 0; i < vertical.length; i++) {
     if (!isFraction(vertical[i])) return state
+    if (vertical[i] < MIN_FRACTION || vertical[i] > 1 - MIN_FRACTION) return state
     if (i > 0 && !(vertical[i - 1] < vertical[i])) return state
   }
   if (state.vertical.every((v, i) => v === vertical[i])) return state
@@ -242,6 +257,13 @@ function mergeSplits(keepSplits, otherSplits, rows) {
       const remaining = rows - i
       out.push(prev + (1 - prev) / remaining)
     }
+  }
+  // 最终校验：所有分割线须在 [MIN_FRACTION, 1-MIN_FRACTION] 且严格递增；
+  // 不满足（回填越界/夹紧冲突）时回退均分，避免重载 parseState 整份状态回退默认。
+  for (let i = 0; i < out.length; i++) {
+    const v = out[i]
+    if (!(v >= MIN_FRACTION && v <= 1 - MIN_FRACTION)) return evenBoundaries(rows)
+    if (i > 0 && !(out[i - 1] < v)) return evenBoundaries(rows)
   }
   return out
 }
@@ -280,22 +302,27 @@ export function removeVertical(state, index, keepSide = 'left') {
   return { ...state, vertical, columns, active }
 }
 
-// 在列 colIndex 的 fraction 处插入一条横线；原所在行会话留在上格，新下格为 null。
+// 新增横线（弹性分配，与新增列严格对称）：控制点在列顶部；拖到 fraction 时新行占顶部 [0, fraction]（高度 fraction），
+// 既有行按原高度比例压缩到下方 [fraction, 1]（× (1 - fraction)）；既有行会话下移保留，active 在本列时 row + 1。
 export function addHorizontal(state, colIndex, fraction) {
   if (!Number.isInteger(colIndex) || colIndex < 0 || colIndex >= state.columns.length) return state
   if (allCells(state).length >= MAX_CELLS) return state
   const col = state.columns[colIndex]
   const splits = Array.isArray(col.splits) ? col.splits : []
   if (splits.length >= MAX_HORIZONTAL || !isFraction(fraction)) return state
-  if (splits.includes(fraction)) return state
-  const insertAt = splits.findIndex(s => fraction < s)
-  const pos = insertAt === -1 ? splits.length : insertAt
-  const nextSplits = [...splits.slice(0, pos), fraction, ...splits.slice(pos)]
-  const nextSessions = [...col.sessions]
-  nextSessions.splice(pos + 1, 0, null)
+  if (fraction < MIN_FRACTION || fraction > 1 - MIN_FRACTION) return state
+  const mapped = splits.map(s => clampFraction(fraction + s * (1 - fraction)))
+  for (let i = 1; i < mapped.length; i++) {
+    if (!(mapped[i - 1] < mapped[i])) return state
+  }
+  if (mapped.length > 0 && !(mapped[0] > fraction)) return state
+  const nextSplits = [fraction, ...mapped]
+  const nextSessions = [null, ...col.sessions]
   const updated = { splits: nextSplits, sessions: nextSessions }
   const columns = [...state.columns.slice(0, colIndex), updated, ...state.columns.slice(colIndex + 1)]
-  return { ...state, columns }
+  let active = state.active
+  if (active.col === colIndex) active = { col: active.col, row: active.row + 1 }
+  return { ...state, columns, active }
 }
 
 export function moveHorizontal(state, colIndex, splitIndex, fraction) {
@@ -304,6 +331,7 @@ export function moveHorizontal(state, colIndex, splitIndex, fraction) {
   const splits = col && Array.isArray(col.splits) ? col.splits : []
   if (!Number.isInteger(splitIndex) || splitIndex < 0 || splitIndex >= splits.length) return state
   if (!isFraction(fraction)) return state
+  if (fraction < MIN_FRACTION || fraction > 1 - MIN_FRACTION) return state
   if (splits[splitIndex] === fraction) return state
   const left = splitIndex === 0 ? 0 : splits[splitIndex - 1]
   const right = splitIndex === splits.length - 1 ? 1 : splits[splitIndex + 1]

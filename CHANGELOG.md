@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.1 — 2026-12-25
+
+- **标题始终可见**：取消 `data-collapsed` 整体隐藏标题与极窄列（`data-compact`）隐藏标题文字的规则；长标题或窗格横向缩窄时标题用 `text-overflow: ellipsis` 截断显示、不再整体消失；空间不足时仅状态胶囊文字让位（保留图标/状态色）；铅笔重命名按钮始终紧跟标题之后。
+- **聚焦模式内存回收**：聚焦 `to/steady` 稳态后卸载非聚焦窗格内容（`dss-content-suspended` 占位），并在内容卸载提交后的 passive effect 通知 controller 只保留聚焦格会话引用，其余会话 `release()` → DSH 在最后引用释放时 teardown 该会话本地 scope/历史（`Session.dispose()`）；退出聚焦/聚焦格失效/disable/unmount 时恢复全部引用与渲染（先 commit 卸载再 release，退出先 re-retain 再动画）。
+- **效率与资源回收**：竖线/横线压缩动画改用 Web Animations API（不再每帧 setState 重渲染整树）；拖动预览 rAF 合并 + DOM 直写（移除 preview state 每帧重渲染）；标题折叠按变化列 dirty + rAF 合并、批量两阶段读写；空窗格 composer 重试 150 次（30s）降为 20 次（4s 兜底）并改为 MutationObserver 事件驱动；`paneHistoryMove` 两侧栈封顶；tabs 恢复重试 15 次上限并集中清理；卸载/重跑取消 rAF、清理 flash 定时器、样式引用计数与安装失败回滚。
+- **全量审计与回归修复**：`mergeSplits` 越界回退均分；core 写入口统一 `MIN_FRACTION` 门禁；geometry 可行区间/类型校验与拖动预览夹紧；controller disable→enable 主会话入格、tabsSaved 保留重试、notice 优先级/TTL、await 后布局校验、resetLayout 同步主会话、ready 迟到 rejection 校验；UI 聚焦失效退出、关闭不激活、历史按会话身份迁移、键盘/IME 隔离、flash 兜底、状态胶囊、workspace 重测、触发元素焦点恢复；picker 重音不敏感/原型键修复。
+- **布局/交互修正（未发布累计）**：新增横线与新增列严格对称（顶部新行压缩分配 + 280ms 动画 + 落点夹紧）；新增列压缩既有列并追加右侧空列；状态胶囊出现/消失后标题重测；标题过长/缩窄省略号显示。
+- **文档与资产**：重新生成 32 张中英界面标注图（标题栏/铅笔/聚焦等文案同步）；README/GUIDE/VERSION_LOG/站点与共享资料包更新到 v0.5.1；修复标注图与文档中旧「隐藏标题」描述。
+- **测试**：`npm test` 292 项全部通过；headless Chrome 验证标题在长标题/缩窄/极窄列/6 列下始终可见（省略号）且无 `data-collapsed`，聚焦模式下非聚焦窗格内容卸载并在退出后恢复，控制台零报错；`node --check lib/client.js` 通过。
+- **发布**：npm 与 GitHub Release v0.5.1 同步发布；四中心同步。
+
 ## 0.5.0 — 2026-12-23
 
 - **窗格关闭按钮**：每个窗格标题栏标题右端新增 `×` 关闭按钮（位于历史进退「上一个/下一个会话」两个按钮的右侧，复用同一套 17×17 3D 按钮，`.dss-close-btn`；文案 `closePane` 中英齐全）。点击关闭当前窗格（仅从分屏移除，会话仍在左侧列表，controller 释放引用并在宿主主会话被移除时切到仍可见会话，提示「已关闭窗格：会话仍在左侧会话列表，可重新添加」）。

@@ -1,16 +1,26 @@
 // 会话选择器纯函数：过滤、行构造、键盘导航索引循环、无障碍 DOM id。
 // 不依赖 DOM/window，无副作用。
 
-// options=[{ id, label }]；query 为字符串（trim + toLowerCase）。
-// 空查询返回原数组（不复制）；否则按 label 或 id 大小写不敏感 includes 过滤。
+// 搜索归一化：大小写与重音不敏感（Unicode NFD 去组合符；normalize 不可用时退回小写）。
+function foldSearchText(value) {
+  const text = value === null || value === undefined ? '' : String(value)
+  try {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  } catch {
+    return text.toLowerCase()
+  }
+}
+
+// options=[{ id, label }]；query 为字符串（trim + 重音/大小写折叠）。
+// 空查询返回原数组（不复制）；否则按 label 或 id 重音/大小写不敏感 includes 过滤。
 export function filterPickerOptions(options, query) {
   const list = Array.isArray(options) ? options : []
-  const q = typeof query === 'string' ? query.trim().toLowerCase() : ''
+  const q = typeof query === 'string' ? foldSearchText(query.trim()) : ''
   if (!q) return list
   return list.filter((option) => {
     if (!option || typeof option !== 'object') return false
-    const label = option.label === null || option.label === undefined ? '' : String(option.label).toLowerCase()
-    const id = option.id === null || option.id === undefined ? '' : String(option.id).toLowerCase()
+    const label = foldSearchText(option.label)
+    const id = foldSearchText(option.id)
     return label.includes(q) || id.includes(q)
   })
 }
@@ -64,7 +74,7 @@ export function availableSessionOptions(byIdParam, idsParam, archivedSessionIds)
   const seen = new Set()
   for (const id of ids) {
     if (!id || seen.has(id) || archived.has(id)) continue
-    const row = byId[id]
+    const row = Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : null
     if (!row) continue
     if (row.blank === true) continue
     if (row.origin === 'subagent') continue
@@ -117,12 +127,12 @@ export function availableWorkspaceOptions(workspaceSnapshot) {
 // 工作区选项过滤：空查询返回原数组；否则按 label 或 id 大小写不敏感 includes。
 export function filterWorkspaceOptions(options, query) {
   const list = Array.isArray(options) ? options : []
-  const q = typeof query === 'string' ? query.trim().toLowerCase() : ''
+  const q = typeof query === 'string' ? foldSearchText(query.trim()) : ''
   if (!q) return list
   return list.filter((option) => {
     if (!option || typeof option !== 'object') return false
-    const label = option.label === null || option.label === undefined ? '' : String(option.label).toLowerCase()
-    const id = option.id === null || option.id === undefined ? '' : String(option.id).toLowerCase()
+    const label = foldSearchText(option.label)
+    const id = foldSearchText(option.id)
     return label.includes(q) || id.includes(q)
   })
 }
@@ -197,8 +207,10 @@ export function sortSessionOptions(options, sort, context) {
   indexed.sort((a, b) => {
     const ida = a.option && a.option.id
     const idb = b.option && b.option.id
-    const ta = Number(byId[ida] && byId[ida].updatedAt)
-    const tb = Number(byId[idb] && byId[idb].updatedAt)
+    const rowA = ida !== null && ida !== undefined && Object.prototype.hasOwnProperty.call(byId, ida) ? byId[ida] : null
+    const rowB = idb !== null && idb !== undefined && Object.prototype.hasOwnProperty.call(byId, idb) ? byId[idb] : null
+    const ta = Number(rowA && rowA.updatedAt)
+    const tb = Number(rowB && rowB.updatedAt)
     const va = Number.isFinite(ta) ? ta : 0
     const vb = Number.isFinite(tb) ? tb : 0
     if (vb !== va) return vb - va
@@ -298,5 +310,7 @@ export function paneHistoryMove(hist, dir, id, currentId) {
     if (dir === 'back') forward.push(currentId)
     else back.push(currentId)
   }
-  return { back, forward }
+  // 两侧栈均封顶（与 paneHistoryNext 一致），避免长期来回导航导致数组无限增长
+  const trimTail = (arr) => (arr.length > PANE_HISTORY_LIMIT ? arr.slice(arr.length - PANE_HISTORY_LIMIT) : arr)
+  return { back: trimTail(back), forward: trimTail(forward) }
 }

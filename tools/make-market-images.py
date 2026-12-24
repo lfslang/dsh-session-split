@@ -42,6 +42,18 @@ def icon_focus(shrink=False):
     return f'<svg viewBox="0 0 24 24" width="18" height="18"><path d="{d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
 
+def icon_back():
+    return '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+
+def icon_forward():
+    return '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+
+def icon_close():
+    return '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+
+
 CSS = """
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; font-family: 'Noto Sans CJK SC', 'DejaVu Sans', sans-serif; color: #111827; background: #eef1f6; }
@@ -80,6 +92,8 @@ html, body { margin: 0; padding: 0; font-family: 'Noto Sans CJK SC', 'DejaVu San
 .btn3d.big { width: 32px; height: 32px; border-radius: 8px; }
 .btn3d.big svg { width: 21px; height: 21px; }
 .btn3d.ghost { background: transparent; box-shadow: none; border-color: transparent; }
+.histnav { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 10px; }
+.titletext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .capsule { border-radius: 999px; padding: 2px 8px; font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; }
 .capsule.cy { background: #ffd400; color: #1a1200; }
 .capsule.cr { background: #fff; color: #e60012; }
@@ -186,13 +200,28 @@ def leader(x1, y1, x2, y2):
 
 
 def buttons(small=False, shrink=False):
+    # 左侧按钮组：放大 / V / +（铅笔已移到会话标题文字之后）
     cls = 'btn3d' if small else 'btn3d big'
     return ''.join([
         f'<span class="{cls}">{icon_focus(shrink)}</span>',
         f'<span class="{cls}">{icon_v()}</span>',
         f'<span class="{cls}">{icon_plus()}</span>',
-        f'<span class="{cls}">{icon_pencil()}</span>',
     ])
+
+
+def pencil_btn(small=False):
+    cls = 'btn3d' if small else 'btn3d big'
+    return f'<span class="{cls}">{icon_pencil()}</span>'
+
+
+def hist_nav(small=False):
+    # 右侧三按钮组：历史进退 + 关闭窗格（带组间距，避让右上角分屏按钮）
+    cls = 'btn3d' if small else 'btn3d big'
+    return (f'<span class="histnav">'
+            f'<span class="{cls}">{icon_back()}</span>'
+            f'<span class="{cls}">{icon_forward()}</span>'
+            f'<span class="{cls}">{icon_close()}</span>'
+            f'</span>')
 
 
 def page(dark, inner, h):
@@ -234,18 +263,18 @@ def overview_mock(lang, dark=False):
         <div class="panes">
           <div class="col">
             <div class="pane active card" style="flex:1">
-              <div class="hdr yellow">{buttons(small=True)}<span>{t['active']}</span><span class="spacer"></span><span class="capsule cy">{t['run']}</span></div>
+              <div class="hdr yellow">{buttons(small=True)}<span class="capsule cy">{t['run']}</span><span class="titletext">{t['active']}</span>{pencil_btn(True)}<span class="spacer"></span>{hist_nav(True)}</div>
               <div class="body"><div class="msg user">{'已定位到聚焦模式实现，准备验证。' if zh else 'Located the focus-mode implementation; ready to verify.'}</div><div class="bar"></div><div class="bar w80"></div><div class="bar w60"></div></div>
               <div class="frame"></div>
             </div>
           </div>
           <div class="col">
             <div class="pane dim" style="flex:1">
-              <div class="hdr red">{buttons(small=True)}<span>{t['wait']}</span><span class="spacer"></span><span class="capsule cr">{t['waitc']}</span></div>
+              <div class="hdr red">{buttons(small=True)}<span class="capsule cr">{t['waitc']}</span><span class="titletext">{t['wait']}</span>{pencil_btn(True)}<span class="spacer"></span>{hist_nav(True)}</div>
               <div class="body"><div class="msg">{'等待你确认是否合并 PR #42。' if zh else 'Waiting for approval to merge PR #42.'}</div><div class="bar w80"></div></div>
             </div>
             <div class="pane dim" style="flex:1">
-              <div class="hdr green">{buttons(small=True)}<span>{t['done']}</span><span class="spacer"></span><span class="capsule cg">{t['donec']}</span></div>
+              <div class="hdr green">{buttons(small=True)}<span class="capsule cg">{t['donec']}</span><span class="titletext">{t['done']}</span>{pencil_btn(True)}<span class="spacer"></span>{hist_nav(True)}</div>
               <div class="body"><div class="msg">{'42 项测试全部通过。' if zh else 'All 42 tests passed.'}</div><div class="bar w80"></div></div>
             </div>
           </div>
@@ -268,14 +297,14 @@ def active_focus_mock(lang):
     inner = f'''
     <div style="position:absolute;left:30px;top:36px;width:470px;height:380px">
       <div class="pane active card" style="height:100%">
-        <div class="zoom-hdr yellow" style="height:60px;min-height:60px">{buttons()}<span>{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span><span class="spacer"></span><span class="capsule cy">{'● 运行中' if zh else '● Running'}</span></div>
+        <div class="zoom-hdr yellow" style="height:60px;min-height:60px">{buttons()}<span class="capsule cy">{'● 运行中' if zh else '● Running'}</span><span class="titletext">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
         <div class="body" style="padding:16px 18px;font-size:15px"><div class="msg user">{'已定位到激活窗格实现，接下来验证。' if zh else 'Located the active-pane implementation; verifying next.'}</div><div class="bar"></div><div class="bar w80"></div><div class="bar w60"></div></div>
         <div class="frame" style="position:absolute;inset:0;border:3px solid #fff;border-radius:8px;pointer-events:none;z-index:5"></div>
       </div>
     </div>
     <div style="position:absolute;left:530px;top:36px;width:480px;height:380px">
       <div class="pane dim" style="height:100%">
-        <div class="hdr" style="height:56px;min-height:56px;padding:0 12px;font-size:18px;gap:10px">{buttons()}<span>{'会话 B · 审批：合并 PR' if zh else 'Session B · Approval: merge PR'}</span><span class="spacer"></span></div>
+        <div class="hdr" style="height:56px;min-height:56px;padding:0 12px;font-size:18px;gap:10px">{buttons()}<span class="titletext">{'会话 B · 审批：合并 PR' if zh else 'Session B · Approval: merge PR'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
         <div class="body" style="padding:16px 18px;font-size:15px"><div class="msg">{'等待你确认是否合并 PR #42。' if zh else 'Waiting for approval to merge PR #42.'}</div><div class="bar w80"></div><div class="bar w60"></div></div>
       </div>
     </div>
@@ -292,11 +321,11 @@ def header_buttons_mock(lang):
     zh = lang == 'zh'
     inner = f'''
     <div style="position:absolute;left:40px;top:56px;width:960px;height:92px" class="pane active card">
-      <div class="zoom-hdr">{buttons()}<span>{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span><span class="spacer"></span><span class="capsule" style="background:#fff;color:#111827;border:1px solid #d9dce3">{'标题栏' if zh else 'Header'}</span></div>
+      <div class="zoom-hdr">{buttons()}<span class="titletext">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
       <div class="frame" style="position:absolute;inset:0;border:3px solid #fff;border-radius:8px;pointer-events:none;z-index:5"></div>
     </div>
-    <div style="position:absolute;left:40px;top:185px;width:960px;font-size:16px;color:#6b7280">{'按钮从左到右依次为：放大窗格 / V 会话选择器 / + 工作区选择器 / 铅笔重命名' if zh else 'Buttons left to right: Enlarge pane / V session picker / + workspace picker / pencil rename'}</div>
-    {note(1, 40, 240, 560, '标题栏按钮：放大 / V / + / 铅笔', '放大进入聚焦模式（聚焦后切为缩小按钮）；V 只列真实会话，+ 只列工作区，铅笔打开重命名弹层。统一 3D 按钮，状态标题栏内自动反色。' if zh else 'Enlarge enters focus mode (turns into Shrink while focused); V lists real sessions only, + lists workspaces only, pencil opens rename. Shared 3D style, auto-inverted on colored status headers.')}
+    <div style="position:absolute;left:40px;top:185px;width:960px;font-size:16px;color:#6b7280">{'左侧：放大 / V / +；标题文字后：铅笔重命名；标题过长或窗格缩窄时标题始终显示（省略号截断，不隐藏）；最右：历史进退 + 关闭窗格（三按钮组，与分屏按钮保持间距）' if zh else 'Left: Enlarge / V / +; after title: pencil rename; long titles / narrowed panes always stay visible with an ellipsis (never hidden); far right: history prev/next + close pane (3-button group clears the Split button)'}</div>
+    {note(1, 40, 240, 700, '标题栏按钮：放大 / V / + / 铅笔(标题后) / 历史 / 关闭', '放大进入聚焦模式；V 只列真实会话，+ 只列工作区；铅笔紧跟在会话标题文字后；标题过长或窗格缩窄时标题始终显示（省略号截断，不隐藏标题）；最右是历史进退与关闭窗格，距右上角分屏按钮留 10px 组间距。统一 3D 按钮，状态标题栏内自动反色。' if zh else 'Enlarge enters focus; V lists real sessions, + lists workspaces; pencil sits right after the title text; long titles or narrowed panes always stay visible with an ellipsis (never hidden); far right has history prev/next and close pane, keeping a 10px group gap from the Split button. Shared 3D style, auto-inverted on colored headers.')}
     {point(73, 102)}{leader(150, 240, 73, 102)}
     '''
     return page(False, inner, 470)
@@ -352,14 +381,14 @@ def rename_mock(lang):
     zh = lang == 'zh'
     inner = f'''
     <div style="position:absolute;left:40px;top:36px;width:960px;height:72px" class="pane active card">
-      <div class="zoom-hdr">{buttons()}<span>{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span><span class="spacer"></span></div>
+      <div class="zoom-hdr">{buttons()}<span class="titletext">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
     </div>
     <div class="card-ui" style="left:280px;top:150px;width:480px">
       <div class="p-title">{'重命名会话' if zh else 'Rename session'}</div>
       <div class="input" style="background:#eaf1ff;border-color:#8fb0ff">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</div>
       <div class="actions"><span class="btn">{'取消' if zh else 'Cancel'}</span><span class="btn primary">{'保存' if zh else 'Save'}</span></div>
     </div>
-    {note(1, 40, 170, 210, '铅笔：更名', '有会话时显示在 + 右侧；弹层预填当前标题、自动聚焦全选；Enter/保存提交，Esc/取消关闭；宿主 session.rename 持久化。' if zh else 'Shown beside + when a session exists; prefilled and selected; Enter/Save commits, Esc/Cancel closes; host session.rename persists.')}
+    {note(1, 40, 170, 300, '铅笔：更名（会话标题文字后）', '有会话时显示在会话标题文字之后；标题过长或窗格缩窄时标题始终显示（省略号截断，不隐藏）；弹层预填当前标题、自动聚焦全选；Enter/保存提交，Esc/取消关闭；宿主 session.rename 持久化。' if zh else 'Shown after the session title text when a session exists; long titles or narrowed panes always stay visible with an ellipsis (never hidden); prefilled and selected; Enter/Save commits, Esc/Cancel closes; host session.rename persists.')}
     {point(185, 72)}{leader(120, 170, 185, 72)}
     '''
     return page(False, inner, 470)
@@ -369,7 +398,7 @@ def empty_pane_mock(lang):
     zh = lang == 'zh'
     inner = f'''
     <div style="position:absolute;left:40px;top:34px;width:960px;height:250px" class="pane inactive zoom-pane">
-      <div class="zoom-hdr" style="background:#f0f0f3">{buttons()}<span>{'无会话' if zh else 'No session'}</span></div>
+      <div class="zoom-hdr" style="background:#f0f0f3">{buttons()}<span class="titletext">{'无会话' if zh else 'No session'}</span><span class="spacer"></span>{hist_nav()}</div>
       <div class="hint" style="height:180px">{'无会话（点' if zh else 'No session (click '}<span class="key">{icon_v()}</span>{'选择或点' if zh else ' to choose or '}<span class="key">{icon_plus()}</span>{'新建会话）' if zh else ' to create a new session)'}</div>
     </div>
     {note(1, 180, 320, 680, '空窗格提示：V / + 是内联按钮', '提示文字为「无会话（点V选择或点+新建会话）」；V、+ 都是 17×17 可点击按钮，分别打开会话选择器与工作区列表。' if zh else 'Hint text “No session (click V to choose or + to create a new session)”; V and + are 17×17 clickable buttons opening the session picker and workspace list.')}
@@ -391,7 +420,7 @@ def status_mock(lang):
     ys = [36, 154, 272]
     for i, (col, title, cap, capcls, ntitle, nbody) in enumerate(rows):
         y = ys[i]
-        rows_html += f'<div class="status-row {col}" style="position:absolute;left:30px;top:{y}px;width:560px">{buttons()}<span>{title}</span><span class="capsule {capcls}">{cap}</span></div>'
+        rows_html += f'<div class="status-row {col}" style="position:absolute;left:30px;top:{y}px;width:560px">{buttons()}<span class="capsule {capcls}">{cap}</span><span class="titletext">{title}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>'
         notes_html += note(i + 1, 650, y - 10, 360, ntitle, nbody)
         notes_html += point(590, y + 41) + leader(650, y + 41, 590, y + 41)
     inner = f'''
@@ -435,7 +464,7 @@ def focus_alert_mock(lang):
       <div style="font-size:15px;line-height:1.5;color:#6b7280;padding:0 14px 12px">{'动态勾选时滑杆禁用；取消动态后静态强度生效' if zh else 'Dynamic checked disables the slider; unchecked uses static strength'}</div>
     </div>
     <div style="position:absolute;left:590px;top:40px;width:400px;height:260px" class="pane active card">
-      <div class="zoom-hdr yellow" style="height:56px;min-height:56px;font-size:18px">{buttons()}<span>{'会话 A' if zh else 'Session A'}</span><span class="spacer"></span><span class="capsule cy">{'● 运行中' if zh else '● Running'}</span></div>
+      <div class="zoom-hdr yellow" style="height:56px;min-height:56px;font-size:18px">{buttons()}<span class="capsule cy">{'● 运行中' if zh else '● Running'}</span><span class="titletext">{'会话 A' if zh else 'Session A'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
       <div class="frame" style="position:absolute;inset:0;border:3px solid #fff;border-radius:8px;pointer-events:none;z-index:5"></div>
     </div>
     {note(1, 30, 300, 500, '静态滑杆 / 动态勾选', '静态滑杆 0–100（默认 50）：50 为中间态 18px 模糊/6px 扩散；0 无余晖；100 最大 36px/12px。动态默认勾选，启用 2.2s ease-in-out 扩张动画并禁用滑杆。' if zh else 'Static slider 0–100 (default 50): 50 = mid 18px blur/6px spread; 0 none; 100 max 36px/12px. Dynamic is checked by default, runs the 2.2s ease-in-out expansion and disables the slider.')}
@@ -473,7 +502,7 @@ def focus_mode_mock(lang):
     zh = lang == 'zh'
     pane = f'''
     <div style="position:absolute;left:30px;top:30px;width:980px;height:640px" class="pane active card">
-      <div class="zoom-hdr yellow" style="height:60px;min-height:60px;font-size:20px;padding:0 14px">{buttons(shrink=True)}<span>{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span><span class="spacer"></span><span class="capsule cy" style="font-size:15px;padding:3px 12px">{'● 运行中' if zh else '● Running'}</span></div>
+      <div class="zoom-hdr yellow" style="height:60px;min-height:60px;font-size:20px;padding:0 14px">{buttons(shrink=True)}<span class="capsule cy" style="font-size:15px;padding:3px 12px">{'● 运行中' if zh else '● Running'}</span><span class="titletext">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
       <div class="body" style="padding:18px 20px;font-size:16px"><div class="msg user" style="font-size:15px">{'已定位到聚焦模式实现，准备验证。' if zh else 'Located the focus-mode implementation; ready to verify.'}</div><div class="bar"></div><div class="bar w80"></div><div class="bar w60"></div></div>
       <div class="frame" style="position:absolute;inset:0;border:3px solid #fff;border-radius:8px;pointer-events:none;z-index:5"></div>
       <div style="position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:680px;height:118px;border-radius:24px;background:#fff;box-shadow:var(--float-rim),0 26px 60px rgba(15,23,42,.45),0 10px 24px rgba(15,23,42,.28),0 0 0 1px rgba(15,23,42,.10);padding:14px 18px;z-index:6">
@@ -500,7 +529,7 @@ def focus_exit_mock(lang):
     zh = lang == 'zh'
     inner = f'''
     <div style="position:absolute;left:30px;top:30px;right:30px;bottom:30px" class="pane active card">
-      <div class="zoom-hdr yellow" style="height:60px;min-height:60px;font-size:20px;padding:0 14px">{buttons(shrink=True)}<span>{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span><span class="spacer"></span><span class="capsule cy" style="font-size:15px;padding:3px 12px">{'● 运行中' if zh else '● Running'}</span></div>
+      <div class="zoom-hdr yellow" style="height:60px;min-height:60px;font-size:20px;padding:0 14px">{buttons(shrink=True)}<span class="capsule cy" style="font-size:15px;padding:3px 12px">{'● 运行中' if zh else '● Running'}</span><span class="titletext">{'会话 A · 架构方案评审' if zh else 'Session A · Architecture review'}</span>{pencil_btn()}<span class="spacer"></span>{hist_nav()}</div>
       <div class="body" style="padding:18px 20px;font-size:16px"><div class="msg user" style="font-size:15px">{'点击非交互空白处或按 Esc 退出聚焦。' if zh else 'Click non-interactive blank space or press Esc to exit focus.'}</div><div class="bar"></div><div class="bar w80"></div></div>
       <div class="frame" style="position:absolute;inset:0;border:3px solid #fff;border-radius:8px;pointer-events:none;z-index:5"></div>
       <div style="position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:680px;height:100px;border-radius:24px;background:#fff;box-shadow:var(--float-rim),0 26px 60px rgba(15,23,42,.45);padding:12px 18px;z-index:6"><div style="font-size:15px;color:#6b7280">{'回复 会话 A…' if zh else 'Reply to Session A…'}</div></div>
@@ -530,7 +559,7 @@ def split_add_mock(lang):
     <div class="arrow" style="position:absolute;left:275px;top:170px">→</div>
     <div class="stage-label" style="position:absolute;left:330px;top:42px">{'动画：旧列 × f，右侧新列展开' if zh else 'Animation: old × f, new opens right'}</div>
     {stage(330, [0.24, 0.36, 0.40], ['A', 'B', '新列' if zh else 'New'], [False, False, True])}
-    {note(1, 590, 70, 420, '新增列：同步压缩既有两列', '拖到 f 时既有列整体按 f 同比例压缩到 [0,f]，右侧 [f,1] 追加新空列（继承最右列 split 结构）；动画从 [旧竖线...,1] 到 [旧竖线×f,f]，280ms ease-out；每列 ≥120px。2 列 0.4/0.6 拖到 f=0.6 → 0.24/0.36/0.40。' if zh else 'Dropping at f scales all existing columns by f into [0,f] and appends a new empty column at [f,1] (inheriting rightmost split); animation from [old...,1] to [old×f,f], 280ms ease-out; each column ≥120px. 0.4/0.6 at f=0.6 → 0.24/0.36/0.40.')}
+    {note(1, 590, 70, 420, '新增列与新增行：同一套压缩策略（最多 6×6=36 格）', '列：拖到 f 时既有列×f 压缩到 [0,f]，右侧追加新列；行：列顶部控制点拖到 f 时顶部新行占 f，既有行×(1-f) 压缩到下方。两者均 280ms ease-out；每列 ≥120px、每行 ≥80px；竖线最多 5 条（6 列）、每列横线最多 5 条（6 行）→ 最多 36 格。' if zh else 'Columns: at f existing columns scale ×f into [0,f], new column opens on right. Rows: dragging a column top handle to f opens the new top row at [0,f], existing rows compress ×(1-f) downward. Both use 280ms ease-out; column ≥120px, row ≥80px; max 5 vertical (6 cols), 5 horizontal per column (6 rows) → up to 36 panes.')}
     {point(420, 120)}{leader(590, 120, 420, 120)}
     '''
     return page(False, inner, 360)

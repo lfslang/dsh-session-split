@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.5.0'
+CUR = '0.5.1'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -69,6 +69,9 @@ PHASES = [
     ('0.5.0', '窗格关闭按钮与空间归一化分配', [
         '0.5.0：标题栏右侧新增 × 关闭窗格按钮（历史进退右边）；单格列关闭删整列并剩余列宽按比例归一化，多行列关闭删行并剩余行高按比例归一化，至少保留一格；按钮组右外边距 5px→10px（再左移 5px、与分屏按钮间距再 +5px）；测试 267 项全部通过。',
     ]),
+    ('0.5.1', '标题始终可见、聚焦内存回收与效率优化', [
+        '0.5.1：标题始终可见（长标题/缩窄/极窄列省略号截断，取消 data-collapsed 与 compact 隐藏标题文字）；聚焦模式释放非聚焦会话引用触发 DSH 本地历史 teardown；WAAPI 动画/DOM 拖动预览/标题按列 dirty/composer 事件驱动重试等效率优化；资源回收与全量审计回归修复；32 张中英标注图与文档同步；测试 292 项全部通过。',
+    ]),
 ]
 
 
@@ -97,17 +100,17 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.0`（2026-12-23），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.1`（2026-12-25），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.5.0）')
+    lines.append('## 当前版本发布说明（v0.5.1）')
     lines.append('')
-    lines.append('- **窗格关闭按钮**：标题栏右端历史进退按钮右侧新增 `×` 关闭当前窗格（`core.closeCell` / `controller.closeCell`）；被关闭会话仍在左侧列表，引用释放、宿主主会话自动切到仍可见会话并提示。')
-    lines.append('- **空间分配**：单格列关闭 → 删除整列，剩余列宽按各自原宽度比例等比例归一化分配（越界回退均分）；多行列关闭 → 删除该行，本列剩余行高按原高度比例归一化分配；active 行/列同步；至少保留 1 格（单格时禁用关闭按钮）。')
-    lines.append('- **按钮间距**：`.dss-hist-nav` 右外边距 5px → 10px，历史进退 + 关闭三按钮组整体再左移 5px，与右上角分屏按钮再增加 5px 间距（保持 edge 避让）；极窄列该组随历史导航隐藏。')
-    lines.append('- **发布节奏**：自 2026-12-23 起所有改动集中后每天最多发布一次（当日仅一次发版机会；紧急修复例外需注明原因）。')
-    lines.append('- **实测**：`npm test` 267 项全部通过；headless Chrome 实测 3 列关闭列（0.2/0.5/0.3 → 0.625/0.375）、3 行关闭中间行（0.3/0.4/0.3 → 0.5/0.5）、按钮顺序、间距与单格禁用，控制台零报错。')
-    lines.append('- **同时发布**：`VERSION_LOG.md`、CHANGELOG、README/GUIDE 更新为 v0.5.0，npm 与 GitHub Release v0.5.0 同步发布。')
+    lines.append('- **标题始终可见**：长标题或窗格横向缩窄时标题用 `text-overflow: ellipsis` 截断显示、不再整体隐藏（取消 `data-collapsed` 与 `data-compact` 隐藏标题文字）；空间不足时仅状态胶囊文字让位；铅笔始终紧跟标题后。')
+    lines.append('- **聚焦模式内存回收**：聚焦稳态卸载非聚焦窗格内容（`dss-content-suspended` 占位），controller 只保留聚焦格会话引用、release 其余会话 → DSH 最后引用释放触发 `Session.dispose()`/历史 teardown；退出/失效/disable/unmount 恢复。')
+    lines.append('- **效率与资源回收**：压缩动画改 Web Animations API（不再每帧 setState）、拖动预览改 rAF 合并 + DOM 直写、标题按变化列 dirty + rAF 合并、composer 重试 150→20 次（4s 兜底）+ MutationObserver 事件驱动、历史栈封顶、tabs 重试上限与清理、卸载 rAF/flash/样式清理。')
+    lines.append('- **审计修复**：core/geometry MIN_FRACTION 与越界回退、controller 生命周期/notice/resetLayout/ready 校验、UI 聚焦失效/历史迁移/键盘隔离/焦点恢复、picker 重音与原型键、横线新增方向与压缩追加修正。')
+    lines.append('- **文档与资产**：32 张中英标注图重新生成并同步；README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.1。')
+    lines.append('- **实测与发布**：`npm test` 292 项全部通过；headless Chrome 验证标题始终可见（长标题/缩窄/极窄列/6 列省略号）与聚焦模式内容卸载/恢复、控制台零报错；npm 与 GitHub Release v0.5.1 同步发布。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')

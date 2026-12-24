@@ -128,9 +128,13 @@ function makeWorld(options = {}) {
 
   let tabsStateEnabled = tabsEnabled
   let tabsLoadedState = tabsLoaded
+  let tabsSnapshotCalls = 0
   const tabsEnableCalls = []
   const tabs = {
-    snapshot: () => (tabsLoadedState ? { enabled: tabsStateEnabled } : undefined),
+    snapshot: () => {
+      tabsSnapshotCalls += 1
+      return tabsLoadedState ? { enabled: tabsStateEnabled } : undefined
+    },
     enable(v) {
       tabsStateEnabled = v
       tabsEnableCalls.push(v)
@@ -170,6 +174,7 @@ function makeWorld(options = {}) {
     setConnectSession(id) { connectSessionId = id },
     setConnectError(err) { connectError = err },
     tabsEnableCalls,
+    get tabsSnapshotCalls() { return tabsSnapshotCalls },
     slotChanges,
     byId,
     setArchived: workspaces.setArchived,
@@ -290,19 +295,21 @@ test('addHorizontal/addVertical preserve active and existing sessions; refs matc
   const before = w.snap()
   w.actions.addHorizontal(0, 0.5)
   let snap = w.snap()
-  assert.deepEqual(snap.active, before.active)
-  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: ['s1', null] })
+  // 新增行在顶部：原 active 会话 s1 下移到 row1
+  assert.deepEqual(snap.active, { col: 0, row: 1 })
+  assert.notDeepEqual(snap.active, before.active)
+  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: [null, 's1'] })
   assert.equal(w.current, 's1')
   assert.equal(w.openCalls.length, 0)
   w.actions.addVertical(0.25)
   snap = w.snap()
   assert.deepEqual(snap.vertical, [0.125, 0.25])
   assert.deepEqual(snap.columns, [
-    { splits: [0.5], sessions: ['s1', null] },
+    { splits: [0.5], sessions: [null, 's1'] },
     { splits: [], sessions: [null] },
     { splits: [], sessions: [null] },
   ])
-  assert.deepEqual(snap.active, { col: 0, row: 0 })
+  assert.deepEqual(snap.active, { col: 0, row: 1 })
   assert.deepEqual([...snap.refs.keys()], ['s1'])
   assert.equal(w.openCalls.length, 0)
 })
@@ -311,7 +318,7 @@ test('removeVertical releases refs of discarded sessions', () => {
   const w = makeWorld({ narrow: false, current: 's1' })
   w.controller.start()
   w.actions.addHorizontal(0, 0.5)
-  w.actions.setCellSession(0, 1, 's2')
+  w.actions.setCellSession(0, 0, 's2')
   w.actions.addVertical(0.25)
   w.actions.setCellSession(1, 0, 's3')
   assert.deepEqual([...w.snap().refs.keys()].sort(), ['s1', 's2', 's3'])
@@ -319,12 +326,12 @@ test('removeVertical releases refs of discarded sessions', () => {
   w.actions.removeVertical(0)
   const snap = w.snap()
   assert.deepEqual(snap.vertical, [0.25])
-  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: ['s1', 's2'] })
+  assert.deepEqual(snap.columns[0], { splits: [0.5], sessions: ['s2', 's1'] })
   assert.equal(snap.refs.has('s3'), false)
   assert.equal(refS3.released, true)
   assert.deepEqual([...snap.refs.keys()].sort(), ['s1', 's2'])
-  assert.equal(w.current, 's1', '宿主主会话应切到仍可见的保留窗格会话')
-  assert.ok(w.openCalls.includes('s1'))
+  assert.equal(w.current, 's2', '宿主主会话应切到仍可见的保留窗格会话')
+  assert.ok(w.openCalls.includes('s2'))
 })
 
 test('resetLayout keeps active cell session and releases others', () => {
@@ -1234,10 +1241,10 @@ test('合并横线关闭当前主会话所在行后，宿主主会话切到保�
   const w = makeHostWorld({ initialCurrent: 'a' })
   w.controller.start()
   w.actions.addHorizontal(0, 0.5)
-  w.actions.setCellSession(0, 1, 'x')
-  assert.deepEqual(w.snap().columns[0].sessions, ['a', 'x'])
+  w.actions.setCellSession(0, 0, 'x')
+  assert.deepEqual(w.snap().columns[0].sessions, ['x', 'a'])
   assert.equal(w.currentMain, 'x')
-  w.actions.removeHorizontal(0, 0, 0)
+  w.actions.removeHorizontal(0, 0, 1)
   const snap = w.snap()
   assert.deepEqual(snap.columns[0].sessions, ['a'])
   assert.equal(w.currentMain, 'a')
@@ -1308,12 +1315,179 @@ test('closeCell 关闭多行窗格：保留同列其它行并同步主会话', (
   const w = makeHostWorld({ initialCurrent: 'a' })
   w.controller.start()
   w.actions.addHorizontal(0, 0.5)
-  w.actions.setCellSession(0, 1, 'x')
+  w.actions.setCellSession(0, 0, 'x')
   assert.equal(w.currentMain, 'x')
-  w.actions.closeCell(0, 1)
+  w.actions.closeCell(0, 0)
   const snap = w.snap()
   assert.deepEqual(snap.columns[0].sessions, ['a'])
   assert.equal(snap.columns[0].splits.length, 0)
   assert.equal(w.currentMain, 'a')
   assert.equal(snap.refs.has('x'), false)
+})
+
+
+test('审计回归：disable 期间宿主切主会话，enable 后该会话进入分屏', () => {
+  const w = makeWorld({ current: 's1' })
+  w.controller.start()
+  assert.deepEqual(w.snap().columns.flatMap(c => c.sessions).filter(Boolean), ['s1'])
+  w.actions.disable()
+  w.setCurrent('s2')
+  w.actions.enable()
+  const cells = w.snap().columns.flatMap(c => c.sessions).filter(Boolean)
+  assert.ok(cells.includes('s2'), '重新启用须把宿主当前主会话纳入分屏')
+  assert.equal(w.current, 's2')
+})
+
+test('审计回归：tabs 未加载时 disable 保留 tabsSaved，加载后自动恢复', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  try {
+    const w = makeWorld({ tabsEnabled: true, tabsLoaded: true })
+    w.controller.start()
+    assert.equal(w.tabsEnabled, false)
+    assert.equal(w.snap().tabsSaved, true)
+    w.setTabsLoaded(false)
+    w.actions.disable()
+    assert.equal(w.snap().tabsSaved, true, 'tabs 未加载时不得清 tabsSaved')
+    w.setTabsLoaded(true)
+    mock.timers.tick(2100)
+    assert.equal(w.tabsEnabled, true, 'tabs 重新加载后须恢复多标签')
+    assert.equal(w.snap().tabsSaved, false)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('审计回归：createSessionInWorkspace await 期间布局变化不静默丢失', async () => {
+  const w = makeWorld({ current: 's1' })
+  w.controller.start()
+  const p = w.actions.createSessionInWorkspace(1, 0, 'ws-1')
+  w.actions.closeCell(1, 0)
+  const id = await p
+  assert.equal(id, 's4')
+  const cells = w.snap().columns.flatMap(c => c.sessions)
+  assert.ok(cells.includes('s4'), '目标格失效时新会话应放入可用窗格')
+})
+
+test('审计回归：相同文案 notice 再次 notify 重置 TTL', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  try {
+    const w = makeWorld()
+    w.controller.start()
+    w.actions.notify('同一错误')
+    mock.timers.tick(6000)
+    w.actions.notify('同一错误')
+    assert.equal(w.snap().notice, '同一错误')
+    mock.timers.tick(6000)
+    assert.equal(w.snap().notice, '同一错误', '相同文案须重置 8s TTL')
+    mock.timers.tick(3000)
+    assert.equal(w.snap().notice, '')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('审计回归：closeCell 宿主 openSession 失败时错误提示不被信息提示覆盖', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 'x')
+  assert.equal(w.currentMain, 'x')
+  w.setOpenSessionError(new Error('host open failed'))
+  w.actions.closeCell(1, 0)
+  assert.equal(w.currentMain, 'x')
+  assert.match(String(w.snap().notice), /host open failed/)
+})
+
+test('审计回归：resetLayout 后同步宿主主会话到可见窗格', () => {
+  const w = makeHostWorld({ initialCurrent: 'a' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 'x')
+  assert.equal(w.currentMain, 'x')
+  w.setOpenSessionError(new Error('fail'))
+  w.actions.activateCell(0, 0)
+  assert.equal(w.currentMain, 'x')
+  w.setOpenSessionError(null)
+  w.actions.resetLayout()
+  assert.equal(w.currentMain, 'a')
+})
+
+
+test('资源回收：tabs 未加载重试有上限（约 30s 后停止轮询）', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  try {
+    const w = makeWorld({ tabsEnabled: true, tabsLoaded: true })
+    w.controller.start()
+    w.setTabsLoaded(false)
+    w.actions.disable()
+    // node:test 的 tick 不执行 tick 期间新排的定时器，逐 2s 推进模拟 15 次重试
+    for (let i = 0; i < 20; i += 1) mock.timers.tick(2000)
+    const calls = w.tabsSnapshotCalls
+    for (let i = 0; i < 10; i += 1) mock.timers.tick(2000)
+    assert.equal(w.tabsSnapshotCalls, calls, '重试停止后不得继续轮询 tabs')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('资源回收：disable 清理待执行的 tabs 重试与恢复定时器', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  try {
+    const w = makeWorld({ tabsEnabled: true, tabsLoaded: true })
+    w.controller.start()
+    w.actions.disable()
+    const after = w.tabsSnapshotCalls
+    mock.timers.tick(3000)
+    assert.equal(w.tabsSnapshotCalls, after, '停用后原 tabs 重试定时器不得再触发')
+    assert.equal(w.tabsEnabled, true, 'tabs 已加载时 disable 应立即恢复多标签')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+
+test('聚焦模式只保留聚焦会话引用：释放其余会话，退出恢复', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 's2')
+  assert.deepEqual([...w.snap().refs.keys()].sort(), ['s1', 's2'])
+  // 聚焦 col0（s1）：UI 进入聚焦前会 activateCell(0,0)，宿主主会话切到 s1
+  w.actions.activateCell(0, 0)
+  w.actions.setFocusedCell(0, 0)
+  assert.deepEqual([...w.snap().refs.keys()], ['s1'], '聚焦时非聚焦会话引用须释放')
+  assert.ok(w.releasedIds.includes('s2'), 's2 的引用须 release（触发会话历史 teardown）')
+  // 聚焦 col1（s2）
+  w.actions.activateCell(1, 0)
+  w.actions.setFocusedCell(1, 0)
+  assert.deepEqual([...w.snap().refs.keys()], ['s2'])
+  assert.ok(w.releasedIds.includes('s1'))
+  w.actions.clearFocusedCell()
+  assert.deepEqual([...w.snap().refs.keys()].sort(), ['s1', 's2'], '退出聚焦须重新保留全部窗格会话')
+})
+
+test('聚焦切换/非法聚焦不误清、disable 清除聚焦状态', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  w.actions.setCellSession(1, 0, 's2')
+  w.actions.activateCell(0, 0)
+  w.actions.setFocusedCell(1, 0)
+  // 聚焦 col1 的 s2：s1 释放（mainView 仍持有 s1 的情形由宿主处理）
+  assert.deepEqual([...w.snap().refs.keys()], ['s2'])
+  w.actions.setFocusedCell(0, 1) // 非法 row：无操作
+  assert.deepEqual([...w.snap().refs.keys()], ['s2'])
+  w.actions.disable()
+  w.actions.enable()
+  const cells = w.snap().columns.flatMap(c => c.sessions).filter(Boolean)
+  assert.ok(cells.includes('s2') || cells.includes('s1'))
+  // disable 后聚焦状态已清除：重新启用保留网格内会话
+  assert.ok(w.snap().refs.size >= 1, '重新启用后应重新 retain 网格内会话')
+})
+
+test('聚焦空窗格（聚焦格 null）释放全部 split 引用', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  // 默认 2 列：col0 s1，col1 空
+  assert.deepEqual([...w.snap().refs.keys()], ['s1'])
+  w.actions.setFocusedCell(1, 0)
+  assert.deepEqual([...w.snap().refs.keys()], [], '聚焦空窗格时仅保留聚焦格（无会话）→ split 引用全部释放')
+  w.actions.clearFocusedCell()
+  assert.deepEqual([...w.snap().refs.keys()], ['s1'])
 })

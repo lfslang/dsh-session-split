@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DSH分屏插件 · 设计与实现：痛点 → 解决方案</title>
+<style>
+:root { --blue:#4176e6; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --bg:#f5f7fb; --card:#fff;
+  --pain:#e60012; --pain-bg:#fff1f2; --sol:#0f7b46; --sol-bg:#ecfdf5; }
+* { box-sizing:border-box }
+html { scroll-behavior:smooth }
+body { margin:0; background:var(--bg); color:var(--ink); line-height:1.8; font-size:16px;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif; }
+.top { position:sticky; top:0; z-index:20; background:rgba(255,255,255,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+.top .inner { max-width:1180px; margin:0 auto; padding:12px 22px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.brand { font-weight:800; font-size:17px; }
+.brand .sub { font-weight:500; color:var(--muted); font-size:12.5px; margin-left:6px; }
+nav { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; font-size:13.5px; }
+nav a { color:#374151; padding:4px 9px; border-radius:7px; text-decoration:none; }
+nav a:hover { background:#eef2ff; color:var(--blue); }
+main { max-width:1180px; margin:0 auto; padding:26px 22px 50px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:28px 34px;
+  box-shadow:0 8px 28px rgba(15,23,42,.06); margin-bottom:26px; }
+h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.3px; }
+h2 { font-size:20px; margin:0; line-height:1.5; }
+.lede { color:var(--muted); font-size:14.5px; margin:0 0 14px; }
+.meta { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 0; font-size:12px; }
+.meta span { background:#eef2ff; color:#3157bd; border:1px solid #dbe4ff; border-radius:999px; padding:3px 10px; }
+.row { display:flex; align-items:baseline; gap:12px; margin:14px 0 6px; flex-wrap:wrap; }
+.tag { flex:none; font-size:13px; font-weight:700; border-radius:999px; padding:3px 12px; }
+.tag.pain { color:var(--pain); background:var(--pain-bg); border:1px solid #fecdd3; }
+.tag.sol { color:var(--sol); background:var(--sol-bg); border:1px solid #a7f3d0; }
+.detail { margin:4px 0 10px; color:#374151; font-size:15px; }
+.pts { margin:6px 0 14px; padding-left:22px; font-size:15px; }
+.pts li { margin:5px 0; }
+figure { margin:16px 0; }
+figure img { width:100%; max-width:1100px; display:block; border:1px solid var(--line); border-radius:12px;
+  box-shadow:0 6px 22px rgba(15,23,42,.08); }
+figcaption { font-size:13.5px; color:var(--muted); margin-top:8px; }
+footer { color:var(--muted); font-size:13px; text-align:center; padding:10px 0 30px; }
+</style>
+</head>
+<body>
+<div class="top"><div class="inner">
+  <div class="brand">DSH分屏插件 · 设计与实现<span class="sub">痛点 → 解决方案</span></div>
+  <nav><a href="#overview">全局</a><a href="#p1">1 同屏</a><a href="#p2">2 布局</a><a href="#p3">3 状态</a><a href="#p4">4 焦点</a><a href="#p5">5 会话管理</a><a href="#p6">6 输入框</a><a href="#p7">7 聚焦</a><a href="#p8">8 余晖</a><a href="#p9">9 持久化</a><a href="#p10">10 稳定性</a></nav>
+</div></div>
+<main>
+<section class="card" id="overview">
+  <h1>一页同屏监控多个 DSH 会话</h1>
+  <p class="lede">dsh-session-split 是纯客户端插件：宿主半体完全惰性，UI 全部经槽位注入，不改宿主一行代码。它把宿主会话区替换为可拖拽分格网格——最多 6 会话同屏、三态状态色标题栏、共用底部输入框、聚焦模式、余晖提醒、布局持久化。下面把整个插件设计拆成 10 个真实痛点逐一讲透：每张图聚焦一组局部功能，图中编号与正文解法一一对应。</p>
+  <div class="meta"><span>版本 v0.3.86</span><span>2026-12-20</span><span>纯客户端 · 槽位注入</span><span>测试 208/208</span><span>zh/en 双语</span></div>
+  <figure><img src="src="/design-art/design-01.jpg"" alt="全局界面：三格同屏，标题栏状态色，底部共用输入框，右上角「分屏」按钮；左侧宿主会话树保留" loading="lazy" decoding="async"><figcaption>全局界面：三格同屏，标题栏状态色，底部共用输入框，右上角「分屏」按钮；左侧宿主会话树保留</figcaption></figure>
+</section>
+<section class="card" id="p1">
+  <div class="row"><span class="tag pain">痛点 1</span><h2>多任务并行时，其它会话的进度同屏不可见</h2></div>
+  <p class="detail">DSH 原生是单会话视图。同时跑 3~5 个任务时，离开某个会话就看不到它的输出，只能反复点左侧会话树切换，每次切换都打断当前思路。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>动态分屏网格：最多 3 列 × 2 行 = 6 会话同屏</h2></div>
+  <ul class="pts">
+    <li>每格独立承载一个完整会话（正文＋输入框），经宿主 main 槽位 priority -1 覆盖会话区，子槽位 session-split.pane 内嵌宿主 conversation.content，会话正文渲染完全复用宿主。</li>
+    <li>拖右侧边缘控制点向左新增列：既有列整体按同比例压缩到 [0, f]，右侧 [f, 1] 追加新列，280ms ease-out 动画展开，每列保证 ≥120px（图①）。</li>
+    <li>列内拖顶部横线手柄向下加行，每列最多 2 行；行数上限与列数上限在状态模型层硬校验，越界操作直接拒绝。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-02.jpg"" alt="新增列：既有列同比例压缩、新列动画展开（对应解法第 2 条）" loading="lazy" decoding="async"><figcaption>新增列：既有列同比例压缩、新列动画展开（对应解法第 2 条）</figcaption></figure>
+</section>
+<section class="card" id="p2">
+  <div class="row"><span class="tag pain">痛点 2</span><h2>网格「一刀切」：列宽行高不合习惯，增删列容易把布局拖坏</h2></div>
+  <p class="detail">均分后想重点看的会话太窄；误把分割线拖到边缘，一列突然消失，腾出的空间还被相邻列吃掉，版面彻底乱掉。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>分割线全可拖 ＋ 增删有边界保护与空间重分配</h2></div>
+  <ul class="pts">
+    <li>竖线/横线都可拖动重分配；松手时距边缘或相邻分割线 ≤24px 判为「合并」：剩余列自动均分到 0.5 或两线原位置中点，腾出的空间不被相邻列吞掉（图①外缘消失、图②中间列消失两种情形）。</li>
+    <li>新增列要求两侧列宽 ≥120px、新增行要求行高 ≥80px，不满足即拒绝；拖动范围按像素最小宽/高换算成比例夹紧，亚像素列根本不会出现。</li>
+    <li>几何判定全部是纯函数（geometry.mjs），不碰 DOM，208 个测试里有独立一组覆盖；布局改动经状态模型纯函数计算后 80ms 节流持久化。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-03.jpg"" alt="合并列的两种情形与剩余列空间重分配（对应解法第 1 条）" loading="lazy" decoding="async"><figcaption>合并列的两种情形与剩余列空间重分配（对应解法第 1 条）</figcaption></figure>
+</section>
+<section class="card" id="p3">
+  <div class="row"><span class="tag pain">痛点 3</span><h2>看不出哪个任务在运行、待确认、已完成，最危险的「待确认」被漏掉</h2></div>
+  <p class="detail">多会话并行时标题只是一行字；一个停下来等你拍板的任务和一个正常跑的任务长得一模一样，几十分钟不去看它就一直停着。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>标题栏三态纯色 ＋ 状态胶囊 ＋ 2.2s 脉冲闪烁</h2></div>
+  <ul class="pts">
+    <li>待确认＝红 #e60012（最高优先级）、运行中＝黄 #ffd400、已完成未读＝绿 #22c55e；标题栏整条变色＋右侧胶囊文字，余光可辨，优先级 待确认 &gt; 运行中 &gt; 完成未读。</li>
+    <li>标题栏与胶囊同频 2.2s ease-in-out 脉冲闪烁，与激活余晖同节奏；「已完成」读过后状态消失，不持续干扰。</li>
+    <li>状态取自宿主 useSessionStatus 快照（pendingInteraction / running / completionUnread），缺失时回退会话行字段；statusMap 服务异常时返回 undefined，不崩溃。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-04.jpg"" alt="三态标题栏：红=待确认、黄=运行中、绿=已完成，胶囊同步闪烁（对应解法全部三条）" loading="lazy" decoding="async"><figcaption>三态标题栏：红=待确认、黄=运行中、绿=已完成，胶囊同步闪烁（对应解法全部三条）</figcaption></figure>
+</section>
+<section class="card" id="p4">
+  <div class="row"><span class="tag pain">痛点 4</span><h2>格数多了分不清当前操作哪一格，输入发进错误会话</h2></div>
+  <p class="detail">6 格同屏后，哪格激活、输入框会发给谁全凭印象；发错格＝指令进了错误的会话，后果比发慢一步更糟。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>激活格整格浮动 ＋ 非激活格灰底弱化 ＋ 标题栏固定操作入口</h2></div>
+  <ul class="pts">
+    <li>激活格：z-index 抬升、10px 圆角、白色边框、主题色浮起阴影，整格「浮」在其它格之上（图①）；非激活格灰底＋78% 不透明度弱化，与激活格强对比（图②）。</li>
+    <li>点击任意格即激活并同步切换宿主主视图；内部用 internalMainId / lastMainId 双标记消歧 replaceMain 的「先 retain 新再 release 旧」重叠间隙，防止循环切换；openSession 抛错时清标记不抛出。</li>
+    <li>每格标题栏固定四个操作按钮：放大、选会话、新建、重命名（图），入口位置恒定，激活后随手可及。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-05.jpg"" alt="激活格白框浮起 vs 非激活格灰底弱化（对应解法第 1 条）" loading="lazy" decoding="async"><figcaption>激活格白框浮起 vs 非激活格灰底弱化（对应解法第 1 条）</figcaption></figure>
+  <figure><img src="src="/design-art/design-06.jpg"" alt="标题栏四操作按钮：放大 / 选会话 / 新建 / 重命名（对应解法第 3 条）" loading="lazy" decoding="async"><figcaption>标题栏四操作按钮：放大 / 选会话 / 新建 / 重命名（对应解法第 3 条）</figcaption></figure>
+</section>
+<section class="card" id="p5">
+  <div class="row"><span class="tag pain">痛点 5</span><h2>换会话要翻列表找，还可能把同一会话开成两份</h2></div>
+  <p class="detail">找会话只能回左侧树逐条看；同一会话可能已在另一格，再开一次就出现两个相同会话，历史与状态分裂。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>V 会话选择器 ＋ ＋ 工作区选择器 ＋ 重命名 ＋ 空格引导</h2></div>
+  <ul class="pts">
+    <li>搜索即时过滤；排序三选一（时间 / 名称 / 会话归属，偏好记忆）；只列真实会话——已归档、子 agent、空白会话全部过滤（图①）。</li>
+    <li>已在其它格的会话标「已在其它格」，选中即整体移动过来（跨列去重，后出现置空），不会开出重复格；底部「清空此格」一键腾格（图①）。</li>
+    <li>＋ 号只列工作区：点击在当前格新建或复用空白会话，不把空白会话混进选择列表（图②）；空格显示引导文案，直接指向 V 选择与 ＋ 新建（图④）。</li>
+    <li>重命名弹层：改名写回宿主会话 binding，选择器与标题栏同步刷新；空标题或无变化不发起请求。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-07.jpg"" alt="会话选择器：搜索 / 排序 / 「已在其它格」/ 清空（对应解法第 1、2 条）" loading="lazy" decoding="async"><figcaption>会话选择器：搜索 / 排序 / 「已在其它格」/ 清空（对应解法第 1、2 条）</figcaption></figure>
+  <figure><img src="src="/design-art/design-08.jpg"" alt="工作区选择器：只列工作区，点＋在当前格建会话（对应解法第 3 条）" loading="lazy" decoding="async"><figcaption>工作区选择器：只列工作区，点＋在当前格建会话（对应解法第 3 条）</figcaption></figure>
+  <figure><img src="src="/design-art/design-09.jpg"" alt="重命名弹层：写回宿主会话标题（对应解法第 4 条）" loading="lazy" decoding="async"><figcaption>重命名弹层：写回宿主会话标题（对应解法第 4 条）</figcaption></figure>
+  <figure><img src="src="/design-art/design-10.jpg"" alt="空格引导：指向 V 选择与 ＋ 新建（对应解法第 3 条）" loading="lazy" decoding="async"><figcaption>空格引导：指向 V 选择与 ＋ 新建（对应解法第 3 条）</figcaption></figure>
+</section>
+<section class="card" id="p6">
+  <div class="row"><span class="tag pain">痛点 6</span><h2>输入框散落各会话、位置漂移；读历史时一打字视图被拉到底</h2></div>
+  <p class="detail">每个会话自带输入框，切换格时输入框跟着跳；上滚看历史消息时，caret 滚动逻辑会把视图猛地拉回底部，刚找到的上下文瞬间丢失。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>共用输入框底部锚定 ＋ 动态余量向上扩展 ＋ 滚动保护</h2></div>
+  <ul class="pts">
+    <li>只有激活格显示宿主原生输入框，position:fixed 悬浮视口底部，随格切换「跟随」，位置恒定（图①）。</li>
+    <li>高度菜单可调 96~420px（步长 8）；内容自然高度增长时 seat 底部锚定、只向上扩展（--dss-composer-extra），不向下伸出画面；首次出现的 seat 记录自然底部留白，后续增长保持留白不变。</li>
+    <li>统计/运行信息行（tok/s、tokens、缓存命中率）压在浮起阴影之上、与输入文字同色，不被阴影压暗（图②）。</li>
+    <li>滚动保护：阅读者已上滚（距底 &gt;4px）时，beforeinput/input/compositionend 后恢复输入前 scrollTop；用户滚轮/触摸/指针/导航键即取消保护，400ms 过期，靠近底部不干预正常跟随。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-11.jpg"" alt="共用输入框底部浮动 ＋ 统计信息行（对应解法第 1~3 条）" loading="lazy" decoding="async"><figcaption>共用输入框底部浮动 ＋ 统计信息行（对应解法第 1~3 条）</figcaption></figure>
+</section>
+<section class="card" id="p7">
+  <div class="row"><span class="tag pain">痛点 7</span><h2>要专注干一件事时，六格同屏太吵</h2></div>
+  <p class="detail">深度阅读或等长输出时，其它格的闪烁状态和分割线全是噪音；想要「单屏」，但又不想关掉分屏丢掉布局。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>聚焦模式：一键放大单格，输入框同帧联动</h2></div>
+  <ul class="pts">
+    <li>放大/缩小按钮＋双击标题栏进入聚焦：以浏览器可视区域为基准四边各留 30px，窗格固定于页面之前（z-index 2000），其它格退到背景。</li>
+    <li>输入框与窗格同启动 280ms 联动动画，聚焦卡片浮起阴影，统计行保持在阴影之上；退出时随位解除。</li>
+    <li>退出方式四种：Esc / 点击窗格外 30px 空白外缘 / 聚焦态双击窗格（避开输入卡片、按钮、弹层）/ 缩小按钮 280ms 缩回原位置；原位置保留占位符，退出后布局不跳（图①②）。</li>
+    <li>Esc 有优先级：宿主菜单/弹层打开时，第一次 Esc 先关宿主弹层，第二次才退出聚焦，不误伤宿主交互；窗口缩放时聚焦矩形实时重算。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-12.jpg"" alt="聚焦模式：四边 30px、输入框同帧联动（对应解法第 1、2 条）" loading="lazy" decoding="async"><figcaption>聚焦模式：四边 30px、输入框同帧联动（对应解法第 1、2 条）</figcaption></figure>
+  <figure><img src="src="/design-art/design-13.jpg"" alt="退出聚焦：四种退出方式，缩回原位不跳布局（对应解法第 3 条）" loading="lazy" decoding="async"><figcaption>退出聚焦：四种退出方式，缩回原位不跳布局（对应解法第 3 条）</figcaption></figure>
+</section>
+<section class="card" id="p8">
+  <div class="row"><span class="tag pain">痛点 8</span><h2>看着 A 格时，B 格任务完成或待确认完全不知道</h2></div>
+  <p class="detail">分屏的代价：注意力在激活格，非激活格的状态变化要等切过去才发现，「待确认」一等就是几十分钟。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>激活窗格提醒余晖：状态色沿边发光 ＋ 强度可调</h2></div>
+  <ul class="pts">
+    <li>余晖颜色跟随状态：默认浅色黑/深色白，运行中黄、待确认红、已完成绿；非激活格状态变化时也以对应色发光提示（图②）。</li>
+    <li>静态滑杆 0~100 调强度：0 无余晖，100 最大 36px 模糊/12px 扩散，默认 50（图①）。</li>
+    <li>「动态」勾选启用 2.2s 扩张脉冲动画；勾选动态时静态滑杆禁用，取消勾选后强度滑杆生效，二者不冲突。</li>
+    <li>系统开启 prefers-reduced-motion 时全部动画自动关闭，只保留静态余晖，对晕动用户友好。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-14.jpg"" alt="余晖提醒：静态滑杆调强度、动态勾选开脉冲、颜色随状态（对应解法全部四条）" loading="lazy" decoding="async"><figcaption>余晖提醒：静态滑杆调强度、动态勾选开脉冲、颜色随状态（对应解法全部四条）</figcaption></figure>
+</section>
+<section class="card" id="p9">
+  <div class="row"><span class="tag pain">痛点 9</span><h2>布局调好刷新就丢，还和多标签插件打架</h2></div>
+  <p class="detail">花几分钟拖好的列宽行高，刷新后回到默认；装了多标签插件时，两个插件同时改会话区，界面互相覆盖。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>布局持久化 ＋ 一键重置 ＋ 与多标签插件互斥</h2></div>
+  <ul class="pts">
+    <li>全部布局与偏好（分格、分割线、输入框高度、标题样式、余晖强度）写入 localStorage，80ms 节流持久化，刷新原样恢复；脏数据经 parseState 逐字段校验，任何非法即回退默认（图：菜单内即这些设置项）。</li>
+    <li>分屏菜单「重置布局」回到单格，但输入框高度、标题样式、余晖强度等偏好保留，不至于全丢。</li>
+    <li>与多标签插件互斥：启用分屏时自动关闭多标签并记下 tabsSaved，关闭分屏时自动恢复；2s 轮询＋50/500/2000ms 三次重试，对抗两插件启动顺序竞态；插件销毁时若占用了多标签也会归还。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-15.jpg"" alt="分屏菜单：关闭分屏 / 重置布局 / 标题样式 / 输入框高度 / 余晖提醒（对应解法全部三条）" loading="lazy" decoding="async"><figcaption>分屏菜单：关闭分屏 / 重置布局 / 标题样式 / 输入框高度 / 余晖提醒（对应解法全部三条）</figcaption></figure>
+</section>
+<section class="card" id="p10">
+  <div class="row"><span class="tag pain">痛点 10</span><h2>插件不能搞坏宿主，还要跟主题、语言、屏宽、动效偏好都适配</h2></div>
+  <p class="detail">插件一抛异常整个会话区白屏；深色模式下插件留白块；英文环境插件显示中文；窄屏上分屏挤掉会话树按钮；用户开了减弱动效却满屏闪烁。</p>
+  <div class="row"><span class="tag sol">解决方案</span><h2>纯客户端降级设计 ＋ 双语 ＋ 全形态适配 ＋ 测试兜底</h2></div>
+  <ul class="pts">
+    <li>宿主半体完全惰性（只打一行日志），UI 全部在客户端单文件产物里；槽位注入失败、渲染异常全被 ErrorBoundary 接住，显示「渲染出错，已降级」＋一键关闭分屏，绝不拖垮宿主会话区。</li>
+    <li>zh/en 双字典经宿主 locale 服务注册，键集合强制一致（40 键逐一比对）；所有可见文案走 t()，翻译异常回退键名不中断渲染（图：深色主题自动适配）。</li>
+    <li>深色主题跟随宿主 data-ds-dark-theme 自动切换；窄屏 ≤1023px 默认不分屏、标题栏左移 38px 避开会话树按钮；prefers-reduced-motion 关闭全部动画。</li>
+    <li>工程兜底：单文件构建原子写（临时文件＋rename），产物与源码每次构建比对一致；208 个测试覆盖状态模型、几何、选择器、构建变换、客户端卫生五个面。</li>
+  </ul>
+  <figure><img src="src="/design-art/design-16.jpg"" alt="深色主题：跟随宿主自动适配，激活格纯黑底、余晖改白色（对应解法第 2、3 条）" loading="lazy" decoding="async"><figcaption>深色主题：跟随宿主自动适配，激活格纯黑底、余晖改白色（对应解法第 2、3 条）</figcaption></figure>
+</section>
+<footer>生成于 2026-12-20 · 源码 dsh-session-split v0.3.86（lib/client.js 与 src 构建一致）· 配图为官方手册标注图，图中编号与正文解法一一对应</footer>
+</main>
+</body>
+</html>

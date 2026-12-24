@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-267%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-292%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -58,7 +58,7 @@ The active pane and composer share the same surface (pure white in light / pure 
 
 ![Annotated header buttons](docs/images/header-buttons-en.png)
 
-Left to right: enlarge/shrink focus button, V session picker, + workspace picker, pencil rename, status capsule, title; at the far right are the Previous/Next session history arrows and the `×` close-pane button (a three-button group that keeps clear of the top-right floating Split button). Shared 17×17 3D style; when focused, the enlarge button switches to inward shrink corners and the label "Shrink pane".
+Left to right: enlarge/shrink focus button, V session picker, + workspace picker, status capsule, session title; the **pencil rename button sits right after the session title**, moving with the title length and stopping at most just before the history arrows; long titles or narrowed panes keep the title visible and truncate it with an ellipsis (never hidden); the pencil sits right after the title text. At the far right are the Previous/Next session history arrows and the `×` close-pane button (a three-button group that keeps clear of the top-right floating Split button). Shared 17×17 3D style; when focused, the enlarge button switches to inward shrink corners and the label "Shrink pane".
 
 ### Session picker (V)
 
@@ -141,6 +141,7 @@ Only the active pane shows the host-native composer; card and task/goal/queue do
 - Exit via Esc (popup first, then Esc again), 30px outer blank band, blank area around the composer, double-clicking the focused pane (avoiding input card/editable/buttons/popovers/docks), or the shrink button;
 - The button switches to inward shrink corners with "Shrink pane"; pane animates back to the original rect in 280ms;
 - Focus is temporary UI state (not persisted); sidebar, other panes, dividers and split toolbar/menu stay behind the 30px band/backdrop (exit focus first).
+- **Focus-mode memory reclamation**: once focus settles, non-focused pane content is unmounted and only the focused cell's session reference is kept (other sessions' `sessions.retain` references are released; DSH tears down a session's local scope/history when its last reference is released, lowering per-tab session-history memory). Exiting focus re-retains and restores other panes (brief reload/history restore; scroll position may reset). Note: non-focused multi-pane split still retains/renders all open sessions simultaneously (required by the feature).
 
 ### Adding a column: compress existing columns
 
@@ -160,10 +161,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.5.0`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.5.1`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.5.0
+dsh plugin --profile web add dsh-session-split@0.5.1
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -179,7 +180,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.0/dsh-session-split-0.5.0.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.1/dsh-session-split-0.5.1.tgz
 ```
 
 Or pin the release commit from GitHub:
@@ -191,8 +192,8 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 ## Usage
 
 1. **Enable**: when split view is off, the host’s native session header utilities include a “Split” button; click to enable. Desktop first run shows one centered vertical divider (2 columns, second empty); narrow screens (≤1023px) default off.
-2. **Split**: drag the right edge control left to add a vertical divider (max 5 = 6 columns); existing columns compress together over 280ms while the new column opens on the right; drag the top edge control of each column down to add a horizontal divider (max 5 per column = 6 rows). Total max 6 columns × 6 rows = 36 panes. Verticals and horizontals can be dragged to adjust proportions; dropping at an edge or next to an adjacent line deletes and merges, **always keeping the pane whose area increased (both axes)**.
-3. **Activate and pick sessions**: click anywhere in a pane (including its header) to activate it. The V-shaped 3D dropdown button left of the title opens the session picker (titles only; search, sort, clear this pane); the adjacent `+` opens the workspace list to create/reuse a session; when the pane has a session, the pencil button opens the rename popover; V/+ in the empty-pane hint are also clickable buttons.
+2. **Split**: drag the right edge control left to add a vertical divider (max 5 = 6 columns); existing columns compress together over 280ms while the new column opens on the right; drag the top edge control of each column down to add a horizontal divider (max 5 per column = 6 rows), compressing existing rows proportionally over 280ms while a new empty row opens at the bottom (symmetric with adding a column). Total max 6 columns × 6 rows = 36 panes. Verticals and horizontals can be dragged to adjust proportions; dropping at an edge or next to an adjacent line deletes and merges, **always keeping the pane whose area increased (both axes)**.
+3. **Activate and pick sessions**: click anywhere in a pane (including its header) to activate it. The V-shaped 3D dropdown button left of the title opens the session picker (titles only; search, sort, clear this pane); the adjacent `+` opens the workspace list to create/reuse a session; when the pane has a session, the pencil button (after the title text) opens the rename popover; V/+ in the empty-pane hint are also clickable buttons.
 4. **Menu**: once enabled, a floating “Split” button sits top-right. Menu: Close split, Reset layout, Header style select, Active-pane alert (Static slider + Dynamic checkmark), Input height slider; closes on outside click or Escape.
 5. **Focus mode**: click the enlarge button at a pane's top-left, or **double-click the active pane's title bar**; the current pane (activated first) animates to the center of the browser viewport with 30px gaps, keeping the active halo/frame. Press Esc, click the 30px outer blank band, click the blank area around the input card, **double-click the focused pane**, or click the shrink button to animate back to the original position/size.
 6. **Takeover**: when the pane has a question/approval/plan review, activating it shows the host takeover panel at full height; if the active pane is in the lower half, the panel docks top/bottom so it stays fully visible.
@@ -209,6 +210,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 ### Split & merge (drag handles, no “+” buttons)
 
 - Drag the right edge handle left to add a vertical divider (max 5 = 6 columns); drag each column’s top edge handle down to add a horizontal divider (max 5 per column = 6 rows); max 6 × 6 = 36 panes.
+- **Adding a horizontal divider compresses existing rows (280ms animation, symmetric with adding a column)**: dropping a column's top edge handle at fraction `f` scales all existing row heights in that column proportionally into `[0, f]` and appends a new empty row at `[f, 1]` (existing sessions stay in place); the animation moves from `[...old dividers, 1]` to `[...old dividers × f, f]`, with the new row opening from the bottom; every compressed/new row must remain ≥80px or the drop is rejected.
 - **Adding a column compresses existing columns (280ms animation)**: dropping the right-edge handle at fraction `f` scales all existing columns proportionally into `[0, f]` and appends a new empty column on the right `[f, 1]` (inheriting the current rightmost column's split shape); e.g. 2 columns `0.4 / 0.6` at `f=0.6` become `0.24 / 0.36 / 0.40`. The animation moves from `[...old dividers, 1]` to `[...old dividers × f, f]`, so both existing columns compress together while the new column opens from the right edge; every compressed/new column must remain ≥120px or the drop is rejected. Existing sessions and the active column index are preserved.
 - Both vertical and horizontal lines can be dragged to adjust proportions; each column has independent horizontal dividers (up to 5) so adjacent columns can have different row counts/heights. When a vertical merge removes a column, the remaining columns redistribute space with a 280ms animation (outer column gone → remaining columns split evenly; middle column gone → divider merged to the midpoint of the old adjacent dividers); plain moves with no column removed stay where dropped without animation.
 - Merge rules (24px threshold, both axes, **keep the pane whose area increased**):
@@ -222,7 +224,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 ### Panes, sessions and rename
 
 - Clicking anywhere in a pane (including its header) only activates it; it never pops a list. Empty pane hint: “No session (click V to choose or + to create a new session)”, where V and + are clickable buttons (V opens the session picker, + opens the workspace list).
-- Header buttons sit left of the title, before the status capsule: enlarge/shrink focus button (17×17px 3D) → V-shaped 3D dropdown → same-size `+` 3D button (new session) → pencil rename button (shown only when the pane has a session). All four use the same 3D button style and automatically invert inside colored status headers.
+- Header buttons on the left sit before the title: enlarge/shrink focus button (17×17px 3D) → V-shaped 3D dropdown → same-size `+` 3D button (new session); the pencil rename button (shown only when the pane has a session) sits right after the session title text, moves with the title length, and stops at most just before the history buttons; long titles or narrowed panes keep the title visible with an ellipsis (never hidden); the pencil sits right after the title text. All four use the same 3D button style and automatically invert inside colored status headers.
 - V picker lists **session titles only**: it excludes `archived`, `origin === 'subagent'`, and `blank === true` blank sessions. Search matches title or id; sort supports Time (`updatedAt` newest→oldest), Name (localeCompare, numeric-aware), and Workspace (workspace order, ungrouped last); current pane is `✓` and sessions in other panes show “In another pane”; bottom “Clear this pane”; closes on outside click, Escape, clicking V again, or clicking the title bar.
 - `+` picker lists **workspace names only** (`title || path || id`, with an empty hint when no workspaces). Clicking a workspace calls host `uiWorkspace.connectWorkspace(workspaceId)` to create or reuse a blank session, then binds it to the current pane. Failure keeps the layout and records a notice.
 - Blank sessions (`blank: true`) never appear in V: the host falls back `displayTitle` to cwd/workspace name for them, which previously made them look like workspace rows opening blank panes. They become ordinary sessions only after a message is sent.
@@ -253,7 +255,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 
 ### Focus mode (pane enlargement)
 
-- **Entry**: every pane header starts with `.dss-focus-btn` (before V / + / pencil) with a four-corner expand SVG and `focusPane` / `exitFocus` labels; empty panes also show it; clicking first calls `activateCell(col,row)` and then enters focus mode.
+- **Entry**: every pane header starts with `.dss-focus-btn` (before V / +) with a four-corner expand SVG and `focusPane` / `exitFocus` labels; empty panes also show it; clicking first calls `activateCell(col,row)` and then enters focus mode.
 - **Target rect**: `focusPaneRect(window.innerWidth, window.innerHeight, 30)` → `{ left: 30, top: 30, width: innerWidth - 60, height: innerHeight - 60 }`, i.e. 30px on top/left/right and 30px from the visible bottom; tiny viewports clamp width/height to 0.
 - **Animation**: entering renders the pane fixed at its original rect (`phase: 'from'`), then the next frame switches to the target rect (`phase: 'to'`) with a 280ms `left/top/width/height` transition, settling at `phase: 'steady'`. Exiting targets the original/placeholder rect (`phase: 'closing'`) and clears focus state after 280ms. `prefers-reduced-motion` disables the transition.
 - **Stable layout**: the focused pane is `position: fixed; z-index: 2000`; a `.dss-pane-placeholder` of the original heightPct holds the column slot so panes/columns/dividers behind do not change. Resize updates the target rect; exit targets the placeholder's current rect.
