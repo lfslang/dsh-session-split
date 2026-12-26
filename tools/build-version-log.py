@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.5.1'
+CUR = '0.5.2'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -72,6 +72,9 @@ PHASES = [
     ('0.5.1', '标题始终可见、聚焦内存回收与效率优化', [
         '0.5.1：标题始终可见（长标题/缩窄/极窄列省略号截断，取消 data-collapsed 与 compact 隐藏标题文字）；聚焦模式释放非聚焦会话引用触发 DSH 本地历史 teardown；WAAPI 动画/DOM 拖动预览/标题按列 dirty/composer 事件驱动重试等效率优化；资源回收与全量审计回归修复；32 张中英标注图与文档同步；测试 292 项全部通过。',
     ]),
+    ('0.5.2', '后台标签释放与 Star 引导', [
+        '0.5.2：后台标签页释放（hidden ≥60s 只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载并 release，回前台恢复；60s 内切回不释放；Safari 后台定时器节流）；Star 引导（分屏菜单「Star 本插件 ⭐」+ 一次性引导卡片，新标签打开 GitHub 仓库页，关闭持久化不再显示）；状态新增 starGuideOff（旧存储兼容）；测试 298 项全部通过。',
+    ]),
 ]
 
 
@@ -100,17 +103,17 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.1`（2026-12-25），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.2`（2026-12-26），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.5.1）')
+    lines.append('## 当前版本发布说明（v0.5.2）')
     lines.append('')
-    lines.append('- **标题始终可见**：长标题或窗格横向缩窄时标题用 `text-overflow: ellipsis` 截断显示、不再整体隐藏（取消 `data-collapsed` 与 `data-compact` 隐藏标题文字）；空间不足时仅状态胶囊文字让位；铅笔始终紧跟标题后。')
-    lines.append('- **聚焦模式内存回收**：聚焦稳态卸载非聚焦窗格内容（`dss-content-suspended` 占位），controller 只保留聚焦格会话引用、release 其余会话 → DSH 最后引用释放触发 `Session.dispose()`/历史 teardown；退出/失效/disable/unmount 恢复。')
-    lines.append('- **效率与资源回收**：压缩动画改 Web Animations API（不再每帧 setState）、拖动预览改 rAF 合并 + DOM 直写、标题按变化列 dirty + rAF 合并、composer 重试 150→20 次（4s 兜底）+ MutationObserver 事件驱动、历史栈封顶、tabs 重试上限与清理、卸载 rAF/flash/样式清理。')
-    lines.append('- **审计修复**：core/geometry MIN_FRACTION 与越界回退、controller 生命周期/notice/resetLayout/ready 校验、UI 聚焦失效/历史迁移/键盘隔离/焦点恢复、picker 重音与原型键、横线新增方向与压缩追加修正。')
-    lines.append('- **文档与资产**：32 张中英标注图重新生成并同步；README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.1。')
-    lines.append('- **实测与发布**：`npm test` 292 项全部通过；headless Chrome 验证标题始终可见（长标题/缩窄/极窄列/6 列省略号）与聚焦模式内容卸载/恢复、控制台零报错；npm 与 GitHub Release v0.5.1 同步发布。')
+    lines.append('- **后台标签页释放**：页面 hidden 持续 ≥60s 后只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载（`dss-content-suspended` 占位）并 release 触发 DSH 历史 teardown；回前台立即恢复；60s 内切回不释放；Safari 后台定时器节流。')
+    lines.append('- **Star 引导**：分屏菜单新增「Star 本插件 ⭐」菜单项；启用分屏后显示一次性引导卡片（去 Star/暂不），点击新标签打开 GitHub 仓库页（noopener）；关闭后持久化 `starGuideOff` 不再显示；不做 OAuth 自动打星。')
+    lines.append('- **聚焦模式内存回收（0.5.1 起）**：聚焦稳态卸载非聚焦窗格内容并只保留聚焦格会话引用；退出/失效/disable/unmount 恢复。')
+    lines.append('- **状态与兼容**：新增 `starGuideOff` 字段（缺省/非法回退 false，旧存储兼容）；`resetLayout` 保留该字段。')
+    lines.append('- **文档与资产**：README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.2。')
+    lines.append('- **实测与发布**：`npm test` 298 项全部通过；headless Chrome 实测后台释放（隐藏 5s 不释放/63s 释放非激活空闲窗格/回前台恢复）与 Star 引导（卡片显示/关闭/持久化/重载不重现、菜单项与去 Star 打开仓库页）、控制台零报错；npm 与 GitHub Release v0.5.2 同步发布。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')

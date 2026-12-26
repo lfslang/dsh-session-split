@@ -1,6 +1,6 @@
 # DSH 分屏插件 · 新手操作手册
 
-> 适用于 `dsh-session-split` **v0.5.1**（DSH 0.2.2-rc.5 环境验证）。
+> 适用于 `dsh-session-split` **v0.5.2**（DSH 0.2.2-rc.5 环境验证）。
 > 这份手册面向第一次使用插件的新人：从安装、启用，到每个按钮、每种界面状态、拖拽分屏、聚焦模式和常见问题，按实际操作顺序配合界面截图写清楚。  
 > 想快速查参数可以看 [README.zh.md](README.zh.md)；这里是带图的“从零开始学会用”完整教程。
 
@@ -50,7 +50,7 @@ dsh plugin --profile web add dsh-session-split
 # 从源码目录
 dsh plugin --profile web add ./dsh-session-split
 # 或从 tarball
-dsh plugin --profile web add ./dsh-session-split-0.5.1.tgz
+dsh plugin --profile web add ./dsh-session-split-0.5.2.tgz
 ```
 
 ### 方式 C：在插件市场中安装
@@ -74,7 +74,7 @@ dsh plugin --profile web add ./dsh-session-split-0.5.1.tgz
 
 ```sh
 # 升级/重新安装当前目录或新包
-dsh plugin --profile web add ./dsh-session-split-0.5.1.tgz
+dsh plugin --profile web add ./dsh-session-split-0.5.2.tgz
 # 彻底卸载
 dsh plugin --profile web remove dsh-session-split
 ```
@@ -151,7 +151,7 @@ dsh plugin --profile web remove dsh-session-split
    - 中间列消失 → 被拖线与相邻线合并到两条线原位置中点，其余竖线不动（中间列空间**均分给左右**）。
 8. **输入**：激活哪个窗格，底部输入框就属于哪个窗格；非激活格隐藏输入框但会话继续在后台运行。
 9. **菜单调外观**：右上角「分屏」→ 标题样式 / 激活窗格提醒 / 输入框高度。
-10. **聚焦模式**：点击窗格左上角的放大按钮（或双击激活窗格的标题栏），当前窗格放大到浏览器中心，四边各留 30px；按 Esc、点四周空白外缘、点输入框周边空白、双击窗格或点缩小按钮退出。聚焦稳态下非聚焦窗格内容会被卸载并释放其会话引用（DSH 随之 teardown 该会话本地历史，节省渲染进程内存）；退出聚焦会重新加载其它窗格（可能短暂菊花/滚动位置重置）。
+10. **聚焦模式**：点击窗格左上角的放大按钮（或双击激活窗格的标题栏），当前窗格放大到浏览器中心，四边各留 30px；按 Esc、点四周空白外缘、点输入框周边空白、双击窗格或点缩小按钮退出。聚焦稳态下非聚焦窗格内容会被卸载并释放其会话引用（DSH 随之 teardown 该会话本地历史，节省渲染进程内存）；退出聚焦会重新加载其它窗格（可能短暂菊花/滚动位置重置）。另外，页面隐藏（切到别的标签/最小化）满 60 秒后会自动释放“非激活且非运行中/待确认”的窗格会话内存（激活窗格与运行中/待确认会话保留）；切回页面立即恢复，60 秒内切回不释放。
 
 每个功能的截图、详细操作与边界规则见下一章；建议边看边在 DSH 里试一遍。
 

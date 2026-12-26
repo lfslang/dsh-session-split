@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文 | [新手指南](GUIDE.zh.md) | [版本迭代日志](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-292%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-298%20passed-brightgreen)
 
 **DSH 多任务状态下的注意力管理与任务监控插件**：把多个会话同屏并排，共用一个输入框，并用两套灰/白或灰/黑配色、整格浮起、白色边框与可调余晖，把「当前激活焦点」和「后台任务状态」同时放在余光里。
 
@@ -142,6 +142,8 @@ V 只列真实会话：过滤已归档 / 子 agent / `blank` 空白会话；支�
 - 放大后按钮切换为四角收拢的缩小图标与「缩小窗格」/「Shrink pane」文案；窗格以 280ms 动画缩回原位置尺寸；
 - 聚焦为临时 UI 状态，不写入 localStorage；侧栏、其他窗格、分割线、分屏工具栏/菜单仍在 30px 外缘/backdrop 之后（退出聚焦后操作）。
 - **聚焦模式内存回收**：进入聚焦稳态后，非聚焦窗格内容会卸载，并只保留聚焦格会话的引用（其余会话的 `sessions.retain` 引用释放；DSH 在最后一个引用释放时 teardown 该会话本地 scope/历史，降低同一标签页内同时驻留的会话历史内存）。退出聚焦时重新保留并恢复渲染其它窗格（会有短暂重新加载/历史恢复延迟，滚动位置可能重置）。注意：非聚焦状态下的多窗格分屏仍会同时保留/渲染所有打开的会话（功能所需）。
+- **后台标签页释放**：页面隐藏（切标签/最小化）持续 **60 秒** 后，自动卸载**非激活且非 running/pending** 的窗格内容并释放其会话引用（激活窗格与运行中/待确认会话保留，避免后台丢提醒）；回到页面（或 60 秒内切回）立即恢复全部会话引用与渲染。Safari 会节流后台定时器，释放时刻可能晚于 60 秒。
+- **Star 引导**：分屏菜单内有「Star 本插件 ⭐」；首次启用分屏会显示一次性引导卡片，点击「去 Star」新标签打开 GitHub 仓库页，点「暂不」后不再显示。
 
 ### 新增列：同步压缩既有列
 
@@ -161,10 +163,10 @@ V 只列真实会话：过滤已归档 / 子 agent / `blank` 空白会话；支�
 
 ### 从 npm 安装（已发布，推荐）
 
-npm 包已发布为 **`dsh-session-split@0.5.1`**。在任意 DSH 主机执行：
+npm 包已发布为 **`dsh-session-split@0.5.2`**。在任意 DSH 主机执行：
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.5.1
+dsh plugin --profile web add dsh-session-split@0.5.2
 ```
 
 （`web` 按实际 profile 名替换；刚发布 24 小时内的版本建议显式写版本号。）
@@ -180,7 +182,7 @@ dsh plugin --profile web add dsh-session-split@0.5.1
 ### 直接安装（预编译 tarball / GitHub 源码）
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.1/dsh-session-split-0.5.1.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.2/dsh-session-split-0.5.2.tgz
 ```
 
 固定提交从 GitHub 源码安装：

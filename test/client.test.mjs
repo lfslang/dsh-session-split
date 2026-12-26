@@ -1943,3 +1943,42 @@ test('内存回收：聚焦模式卸载非聚焦窗格内容并释放其会话�
   assert.ok(ctrl.includes('if (focus && (cell.col !== focus.col || cell.row !== focus.row)) continue'), 'controller 须只保留聚焦格会话引用')
   assert.ok(ctrl.includes('function setFocusedCell(col, row)') && ctrl.includes('function clearFocusedCell()'), 'controller 须暴露聚焦引用控制 action')
 })
+
+
+test('内存回收：后台标签释放（hidden ≥60s，只释放非激活且非 running/pending）', () => {
+  const src = read('src/ui.mjs')
+  const ctrl = read('src/controller.mjs')
+  assert.ok(src.includes('const BACKGROUND_RELEASE_MS = 60000'), '后台释放阈值须为 hidden ≥60s')
+  assert.ok(src.includes('function backgroundKeepList(columns, activeCol, activeRow, statusMap)'), '后台释放须计算保留格（激活 + running/pending）')
+  assert.ok(src.includes("st.running === true || st.pendingInteraction === true"), 'running/pending 会话须保留')
+  assert.ok(src.includes("doc.addEventListener('visibilitychange', onVisibility)"), '须监听 visibilitychange')
+  assert.ok(src.includes("if (isHidden()) {") && src.includes("doc.visibilityState === 'hidden' || doc.hidden === true"), '仅页面隐藏时计时')
+  assert.ok(src.includes('win.setTimeout(releaseNow, BACKGROUND_RELEASE_MS)'), '隐藏满 60s 后才进入后台释放态')
+  assert.ok(src.includes('backgroundReleased && !isActive && !(pending || running)'), '后台释放只卸载非激活且非 running/pending 的窗格内容')
+  assert.ok(src.includes("setBackgroundKeep(keep)") || src.includes('set(keep)'), '内容卸载后须通知 controller 只保留 keep 集合引用')
+  assert.ok(src.includes('clearBackgroundKeep') && src.includes("try { clear() } catch {}"), '回前台/卸载须清除后台释放并恢复全部引用')
+  assert.ok(src.includes('bgTimerRef') && src.includes('win.clearTimeout(bgTimerRef.current)'), '隐藏计时器须在回前台/清理时取消')
+  assert.ok(ctrl.includes('let backgroundKeep = null'), 'controller 须记录后台 keep 集合')
+  assert.ok(ctrl.includes('if (bg && !bg.has(cell.col + \':\' + cell.row)) continue'), 'controller 须按后台 keep 集合过滤保留引用')
+  assert.ok(ctrl.includes('function setBackgroundKeep(keys)') && ctrl.includes('function clearBackgroundKeep()'), 'controller 须暴露后台 keep 控制 action')
+  assert.ok(ctrl.includes('backgroundKeep = null') && ctrl.includes("      setBackgroundKeep,\n      clearBackgroundKeep,"), 'disable 清理并导出 action')
+})
+
+test('Star 引导：菜单项 + 一次性引导卡片 + GitHub 链接 + locale 键', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(src.includes("const GITHUB_STAR_URL = 'https://github.com/lfslang/dsh-session-split'"), 'Star 链接常量须指向本仓库')
+  assert.ok(src.includes('window.open(GITHUB_STAR_URL'), '须以 window.open 新标签打开（noopener）')
+  assert.ok(src.includes("noopener"), 'window.open 须带 noopener')
+  assert.ok(src.includes("key: 'star-plugin'") && src.includes("dssLabel(t, 'starPlugin')"), '分屏菜单须含 Star 菜单项')
+  assert.ok(src.includes('starGuideOff') && src.includes('dismissStarGuide'), '引导卡片须受 starGuideOff 控制并可关闭')
+  assert.ok(src.includes("dssLabel(t, 'starGuideGo')") && src.includes("dssLabel(t, 'starGuideClose')"), '引导卡片须含去 Star 与暂不按钮')
+  const loc = read('src/locales.mjs')
+  for (const key of ['starPlugin', 'starGuideTitle', 'starGuideBody', 'starGuideGo', 'starGuideClose']) {
+    const zh = loc.indexOf(`zh: {`)
+    const en = loc.indexOf(`en: {`)
+    assert.ok(zh >= 0 && en > zh)
+    const zhPart = loc.slice(zh, en)
+    const enPart = loc.slice(en)
+    assert.ok(zhPart.includes(`${key}:`) && enPart.includes(`${key}:`), `locale 须含键 ${key}（zh/en）`)
+  }
+})

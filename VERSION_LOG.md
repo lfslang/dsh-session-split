@@ -1,16 +1,16 @@
 # DSH分屏插件 · 版本迭代日志
 
-> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.1`（2026-12-25），共 103 个版本。
+> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.2`（2026-12-26），共 104 个版本。
 > 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。
 
-## 当前版本发布说明（v0.5.1）
+## 当前版本发布说明（v0.5.2）
 
-- **标题始终可见**：长标题或窗格横向缩窄时标题用 `text-overflow: ellipsis` 截断显示、不再整体隐藏（取消 `data-collapsed` 与 `data-compact` 隐藏标题文字）；空间不足时仅状态胶囊文字让位；铅笔始终紧跟标题后。
-- **聚焦模式内存回收**：聚焦稳态卸载非聚焦窗格内容（`dss-content-suspended` 占位），controller 只保留聚焦格会话引用、release 其余会话 → DSH 最后引用释放触发 `Session.dispose()`/历史 teardown；退出/失效/disable/unmount 恢复。
-- **效率与资源回收**：压缩动画改 Web Animations API（不再每帧 setState）、拖动预览改 rAF 合并 + DOM 直写、标题按变化列 dirty + rAF 合并、composer 重试 150→20 次（4s 兜底）+ MutationObserver 事件驱动、历史栈封顶、tabs 重试上限与清理、卸载 rAF/flash/样式清理。
-- **审计修复**：core/geometry MIN_FRACTION 与越界回退、controller 生命周期/notice/resetLayout/ready 校验、UI 聚焦失效/历史迁移/键盘隔离/焦点恢复、picker 重音与原型键、横线新增方向与压缩追加修正。
-- **文档与资产**：32 张中英标注图重新生成并同步；README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.1。
-- **实测与发布**：`npm test` 292 项全部通过；headless Chrome 验证标题始终可见（长标题/缩窄/极窄列/6 列省略号）与聚焦模式内容卸载/恢复、控制台零报错；npm 与 GitHub Release v0.5.1 同步发布。
+- **后台标签页释放**：页面 hidden 持续 ≥60s 后只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载（`dss-content-suspended` 占位）并 release 触发 DSH 历史 teardown；回前台立即恢复；60s 内切回不释放；Safari 后台定时器节流。
+- **Star 引导**：分屏菜单新增「Star 本插件 ⭐」菜单项；启用分屏后显示一次性引导卡片（去 Star/暂不），点击新标签打开 GitHub 仓库页（noopener）；关闭后持久化 `starGuideOff` 不再显示；不做 OAuth 自动打星。
+- **聚焦模式内存回收（0.5.1 起）**：聚焦稳态卸载非聚焦窗格内容并只保留聚焦格会话引用；退出/失效/disable/unmount 恢复。
+- **状态与兼容**：新增 `starGuideOff` 字段（缺省/非法回退 false，旧存储兼容）；`resetLayout` 保留该字段。
+- **文档与资产**：README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.2。
+- **实测与发布**：`npm test` 298 项全部通过；headless Chrome 实测后台释放（隐藏 5s 不释放/63s 释放非激活空闲窗格/回前台恢复）与 Star 引导（卡片显示/关闭/持久化/重载不重现、菜单项与去 Star 打开仓库页）、控制台零报错；npm 与 GitHub Release v0.5.2 同步发布。
 
 ## 迭代主线
 
@@ -96,10 +96,15 @@
 
 - 0.5.1：标题始终可见（长标题/缩窄/极窄列省略号截断，取消 data-collapsed 与 compact 隐藏标题文字）；聚焦模式释放非聚焦会话引用触发 DSH 本地历史 teardown；WAAPI 动画/DOM 拖动预览/标题按列 dirty/composer 事件驱动重试等效率优化；资源回收与全量审计回归修复；32 张中英标注图与文档同步；测试 292 项全部通过。
 
+### 0.5.2 · 后台标签释放与 Star 引导
+
+- 0.5.2：后台标签页释放（hidden ≥60s 只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载并 release，回前台恢复；60s 内切回不释放；Safari 后台定时器节流）；Star 引导（分屏菜单「Star 本插件 ⭐」+ 一次性引导卡片，新标签打开 GitHub 仓库页，关闭持久化不再显示）；状态新增 starGuideOff（旧存储兼容）；测试 298 项全部通过。
+
 ## 版本总览
 
 | 版本 | 日期 | 更新摘要 |
 |---|---|---|
+| v0.5.2 | 2026-12-26 | 后台标签页释放：页面 hidden 持续 ≥60s 后进入后台释放态——非激活且非 running/pending 的窗格内容卸载（dss-content-suspended 占位），并在内容… |
 | v0.5.1 | 2026-12-25 | 标题始终可见：取消 data-collapsed 整体隐藏标题与极窄列（data-compact）隐藏标题文字的规则；长标题或窗格横向缩窄时标题用 text-overflow: ellipsi… |
 | v0.5.0 | 2026-12-23 | 窗格关闭按钮：每个窗格标题栏标题右端新增 × 关闭按钮（位于历史进退「上一个/下一个会话」两个按钮的右侧，复用同一套 17×17 3D 按钮，.dss-close-btn；文案 closePa… |
 | v0.4.1 | 2026-12-22 | 历史进退按钮与右上角浮动分屏按钮的间距增加 5px（.dss-hist-nav 右外边距 5px），避免贴得太近；静态断言同步。因 npm 禁止 bypass-2FA token 同版本 un… |
@@ -207,6 +212,13 @@
 ## 完整版本记录
 
 以下按新→旧顺序保留每个版本在 `CHANGELOG.md` 中的全部更新条目。
+
+### v0.5.2 — 2026-12-26
+
+- **后台标签页释放**：页面 `hidden` 持续 ≥60s 后进入后台释放态——非激活且非 running/pending 的窗格内容卸载（`dss-content-suspended` 占位），并在内容卸载 commit 后的 passive effect 通知 controller `setBackgroundKeep(keep)`：只保留激活格 + running/pending 会话引用，其余 `release()`（DSH 最后引用释放触发本地 scope/历史 teardown）；回到前台立即 `clearBackgroundKeep()` 恢复全部引用与渲染，60s 内切回不释放；卸载/disable 清理计时与状态；Safari 后台定时器会被节流，释放可能晚于 60s。
+- **Star 引导（推广）**：分屏菜单新增「Star 本插件 ⭐」菜单项；启用分屏后显示一次性引导卡片（「去 Star」/「暂不」），点击新标签打开 GitHub 仓库页（`noopener`），关闭后持久化 `starGuideOff` 不再显示；不做 OAuth 自动打星、不收集用户数据。
+- 状态新增 `starGuideOff` 字段（缺省/非法回退 false，旧存储兼容）；`resetLayout` 保留该字段。
+- 测试 298 项全部通过；headless Chrome 实测卡片显示/关闭/持久化/重载不重现、「去 Star」与菜单项均打开 `https://github.com/lfslang/dsh-session-split`、控制台零报错。
 
 ### v0.5.1 — 2026-12-25
 

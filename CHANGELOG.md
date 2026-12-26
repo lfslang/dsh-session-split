@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 — 2026-12-26
+
+- **后台标签页释放**：页面 `hidden` 持续 ≥60s 后进入后台释放态——非激活且非 running/pending 的窗格内容卸载（`dss-content-suspended` 占位），并在内容卸载 commit 后的 passive effect 通知 controller `setBackgroundKeep(keep)`：只保留激活格 + running/pending 会话引用，其余 `release()`（DSH 最后引用释放触发本地 scope/历史 teardown）；回到前台立即 `clearBackgroundKeep()` 恢复全部引用与渲染，60s 内切回不释放；卸载/disable 清理计时与状态；Safari 后台定时器会被节流，释放可能晚于 60s。
+- **Star 引导（推广）**：分屏菜单新增「Star 本插件 ⭐」菜单项；启用分屏后显示一次性引导卡片（「去 Star」/「暂不」），点击新标签打开 GitHub 仓库页（`noopener`），关闭后持久化 `starGuideOff` 不再显示；不做 OAuth 自动打星、不收集用户数据。
+- 状态新增 `starGuideOff` 字段（缺省/非法回退 false，旧存储兼容）；`resetLayout` 保留该字段。
+- 测试 298 项全部通过；headless Chrome 实测卡片显示/关闭/持久化/重载不重现、「去 Star」与菜单项均打开 `https://github.com/lfslang/dsh-session-split`、控制台零报错。
+
 ## 0.5.1 — 2026-12-25
 
 - **标题始终可见**：取消 `data-collapsed` 整体隐藏标题与极窄列（`data-compact`）隐藏标题文字的规则；长标题或窗格横向缩窄时标题用 `text-overflow: ellipsis` 截断显示、不再整体消失；空间不足时仅状态胶囊文字让位（保留图标/状态色）；铅笔重命名按钮始终紧跟标题之后。

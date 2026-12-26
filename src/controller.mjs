@@ -132,6 +132,8 @@ export function createController(deps) {
   let internalMainId = null
   // 聚焦模式：只保留聚焦格会话的引用，其余窗格会话 release（触发 DSH 会话历史 teardown，降低渲染进程内存）
   let focusedCell = null
+  // 后台标签释放：hidden ≥60s 时只保留 keep 集合（激活格 + running/pending）会话引用；null=未启用
+  let backgroundKeep = null
   let syncing = false
   let syncAgain = false
   let wasReady = false
@@ -325,12 +327,15 @@ export function createController(deps) {
         focusedCell = null
       }
     }
-    // refs：仅在启用且列表就绪时保留格中存在的会话引用；聚焦模式只保留聚焦格会话
+    // refs：仅在启用且列表就绪时保留格中存在的会话引用；
+    // 聚焦模式只保留聚焦格会话；后台标签释放只保留 keep 集合（激活格 + running/pending）会话
     if (state.enabled && ready) {
       const targetIds = new Set()
       const focus = focusedCell
+      const bg = focus ? null : backgroundKeep
       for (const cell of core.allCells(state)) {
         if (focus && (cell.col !== focus.col || cell.row !== focus.row)) continue
+        if (bg && !bg.has(cell.col + ':' + cell.row)) continue
         if (cell.id !== null && Object.prototype.hasOwnProperty.call(byId, cell.id)) {
           targetIds.add(cell.id)
         }
@@ -660,6 +665,10 @@ export function createController(deps) {
     withCoreChange(s => core.setHaloLevel(s, value))
   }
 
+  function dismissStarGuide() {
+    withCoreChange(s => core.dismissStarGuide(s))
+  }
+
   function dismissNotice() {
     if (disposed || notice === '') return
     setNotice('')
@@ -703,6 +712,7 @@ export function createController(deps) {
     internalMainId = null
     lastMainId = null
     focusedCell = null
+    backgroundKeep = null
     clearTabsRetry()
     restoreRetryCount = 0
     const restored = restoreTabsIfNeeded()
@@ -832,13 +842,42 @@ export function createController(deps) {
     sync()
   }
 
+  function setBackgroundKeep(keys) {
+    if (disposed) return
+    const next = new Set()
+    if (Array.isArray(keys)) {
+      for (const k of keys) {
+        if (typeof k === 'string' && /^\d+:\d+$/.test(k)) next.add(k)
+      }
+    }
+    const prev = backgroundKeep
+    if (prev && prev.size === next.size) {
+      let same = true
+      for (const k of next) {
+        if (!prev.has(k)) { same = false; break }
+      }
+      if (same) return
+    }
+    backgroundKeep = next
+    sync()
+  }
+
+  function clearBackgroundKeep() {
+    if (disposed || backgroundKeep === null) return
+    backgroundKeep = null
+    sync()
+  }
+
   return {
     store,
     actions: {
       addVertical,
       setFocusedCell,
       clearFocusedCell,
+      setBackgroundKeep,
+      clearBackgroundKeep,
       dismissNotice,
+      dismissStarGuide,
       notify,
       moveVertical,
       setVertical,

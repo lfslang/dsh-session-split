@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-292%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-298%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -142,6 +142,7 @@ Only the active pane shows the host-native composer; card and task/goal/queue do
 - The button switches to inward shrink corners with "Shrink pane"; pane animates back to the original rect in 280ms;
 - Focus is temporary UI state (not persisted); sidebar, other panes, dividers and split toolbar/menu stay behind the 30px band/backdrop (exit focus first).
 - **Focus-mode memory reclamation**: once focus settles, non-focused pane content is unmounted and only the focused cell's session reference is kept (other sessions' `sessions.retain` references are released; DSH tears down a session's local scope/history when its last reference is released, lowering per-tab session-history memory). Exiting focus re-retains and restores other panes (brief reload/history restore; scroll position may reset). Note: non-focused multi-pane split still retains/renders all open sessions simultaneously (required by the feature).
+- **Background-tab release**: after the page stays hidden (tab switch/minimized) for **60 seconds**, non-active panes whose session is not running/pending have their content unmounted and their session reference released (the active pane and running/pending sessions are kept so background alerts are not lost); returning to the page (or switching back within 60s) restores all references and rendering. Safari throttles background timers, so the release may occur later than 60s.
 
 ### Adding a column: compress existing columns
 
@@ -161,10 +162,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.5.1`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.5.2`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.5.1
+dsh plugin --profile web add dsh-session-split@0.5.2
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -180,7 +181,7 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.1/dsh-session-split-0.5.1.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.2/dsh-session-split-0.5.2.tgz
 ```
 
 Or pin the release commit from GitHub:

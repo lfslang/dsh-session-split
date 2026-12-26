@@ -50,6 +50,14 @@ const syncTitleCollapse = (root, cols) => {
 }
 const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
 // 双击聚焦/恢复时忽略的交互元素与宿主输入区，避免误伤输入选择、按钮与弹层操作。
+// Star 引导：新标签打开 GitHub 仓库页（用户手动点 Star；不做 OAuth 自动打星）
+const GITHUB_STAR_URL = 'https://github.com/lfslang/dsh-session-split'
+
+function openStarPage() {
+  if (typeof window === 'undefined' || typeof window.open !== 'function') return
+  try { window.open(GITHUB_STAR_URL, '_blank', 'noopener,noreferrer') } catch {}
+}
+
 const FOCUS_DBLCLICK_IGNORE = 'button, a, input, textarea, select, [role="button"], [role="link"], [role="menuitem"], [role="listbox"], [role="dialog"], [contenteditable="true"], [data-composer-card], [data-composer-dock], [data-slot="conversation.input.dock"], [data-slot="conversation.composer.dock"], .dss-menu, .dss-picker, .dss-rename'
 const isFocusDblClickIgnored = (target) => {
   try {
@@ -127,6 +135,45 @@ export const UI_CSS = `
   font-size: 16px;
   line-height: 16px;
   padding: 0 2px;
+}
+.dss-star-guide {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 264px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base, #fff);
+  color: var(--dsw-alias-label-primary, #222);
+  border: 1px solid var(--dsw-alias-border-primary, rgba(0,0,0,.15));
+  box-shadow: 0 8px 24px rgba(0,0,0,.2);
+  font-size: 12px;
+  line-height: 18px;
+  box-sizing: border-box;
+}
+.dss-star-guide-title { font-weight: 600; font-size: 13px; }
+.dss-star-guide-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.dss-star-guide-go {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+  font-size: 12px;
+  background: var(--dsw-alias-interactive-bg-active, #f0a020);
+  color: var(--dsw-alias-label-on-color, #fff);
+}
+.dss-star-guide-close {
+  border: 1px solid var(--dsw-alias-border-primary, rgba(0,0,0,.2));
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  background: transparent;
+  color: inherit;
 }
 .dss-toolbar {
   position: absolute;
@@ -1264,6 +1311,29 @@ function dssStatusOf(statusMap, id) {
   }
 }
 
+// 后台标签释放阈值：hidden 持续 60s 后只保留“激活格 + running/pending”会话（其余 release 触发历史 teardown）
+const BACKGROUND_RELEASE_MS = 60000
+
+// 后台释放时保留的格 key 集合（'col:row'）：激活格 + 会话处于 running/pending 的格
+function backgroundKeepList(columns, activeCol, activeRow, statusMap) {
+  const keys = []
+  const cols = Array.isArray(columns) ? columns : []
+  for (let c = 0; c < cols.length; c += 1) {
+    const sessions = cols[c] && Array.isArray(cols[c].sessions) ? cols[c].sessions : []
+    for (let r = 0; r < sessions.length; r += 1) {
+      const sid = sessions[r]
+      const active = c === activeCol && r === activeRow
+      let busy = false
+      if (sid && !active) {
+        const st = dssStatusOf(statusMap, sid)
+        busy = !!(st && (st.running === true || st.pendingInteraction === true))
+      }
+      if (active || busy) keys.push(c + ':' + r)
+    }
+  }
+  return keys
+}
+
 function dssClampFraction(raw) {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0.5
   return Math.min(1 - 1e-6, Math.max(1e-6, raw))
@@ -1415,6 +1485,9 @@ export function SessionSplitRoot(props) {
     disable,
     setFocusedCell,
     clearFocusedCell,
+    setBackgroundKeep,
+    clearBackgroundKeep,
+    dismissStarGuide,
     renderSlot,
     SessionProvider,
     useSessions,
@@ -1429,6 +1502,7 @@ export function SessionSplitRoot(props) {
   const refsState = useSplit(s => s.refs)
   const inputHeightState = useSplit(s => s.inputHeight)
   const headerStyleState = useSplit(s => s.headerStyle)
+  const starGuideOff = useSplit(s => s.starGuideOff === true)
   const strongFocusState = useSplit(s => s.strongFocus)
   const haloLevelState = useSplit(s => s.haloLevel)
   const noticeState = useSplit(s => s.notice)
@@ -1664,6 +1738,11 @@ export function SessionSplitRoot(props) {
     if (hadPopup) restorePickerFocus()
   }
   const [dragging, setDragging] = React.useState(false)
+  const [backgroundReleased, setBackgroundReleased] = React.useState(false)
+  const backgroundReleasedRef = React.useRef(false)
+  const bgTimerRef = React.useRef(0)
+  const backgroundActionsRef = React.useRef({})
+  backgroundActionsRef.current = { setBackgroundKeep, clearBackgroundKeep }
   const rootRef = React.useRef(null)
   const spaceRef = React.useRef(null)
   const dragCleanupRef = React.useRef(null)
@@ -1974,6 +2053,11 @@ export function SessionSplitRoot(props) {
       if (typeof clearFocusedCell === 'function') {
         try { clearFocusedCell() } catch {}
       }
+      backgroundReleasedRef.current = false
+      const clearBg = backgroundActionsRef.current.clearBackgroundKeep
+      if (typeof clearBg === 'function') {
+        try { clearBg() } catch {}
+      }
       const stop = dragCleanupRef.current
       dragCleanupRef.current = null
       if (typeof stop === 'function') {
@@ -2130,6 +2214,59 @@ export function SessionSplitRoot(props) {
     }
     return undefined
   }, [focusPane && focusPane.phase, focusPane && focusPane.col, focusPane && focusPane.row])
+
+  // 后台标签释放：hidden 持续 ≥60s 后进入后台释放态（只保留激活格 + running/pending 会话）；
+  // 回到前台或卸载时取消计时/恢复全部会话引用与渲染。
+  React.useEffect(() => {
+    const win = typeof window !== 'undefined' ? window : null
+    const doc = typeof document !== 'undefined' ? document : null
+    if (!win || !doc || typeof doc.addEventListener !== 'function') return undefined
+    const isHidden = () => doc.visibilityState === 'hidden' || doc.hidden === true
+    const clearTimer = () => {
+      if (bgTimerRef.current) {
+        try { win.clearTimeout(bgTimerRef.current) } catch {}
+        bgTimerRef.current = 0
+      }
+    }
+    const releaseNow = () => {
+      bgTimerRef.current = 0
+      if (!mountedRef.current || backgroundReleasedRef.current || !isHidden()) return
+      backgroundReleasedRef.current = true
+      setBackgroundReleased(true)
+    }
+    const onVisibility = () => {
+      if (isHidden()) {
+        if (backgroundReleasedRef.current || bgTimerRef.current) return
+        bgTimerRef.current = win.setTimeout(releaseNow, BACKGROUND_RELEASE_MS)
+        return
+      }
+      clearTimer()
+      if (!backgroundReleasedRef.current) return
+      backgroundReleasedRef.current = false
+      const clear = backgroundActionsRef.current.clearBackgroundKeep
+      if (typeof clear === 'function') {
+        try { clear() } catch {}
+      }
+      if (mountedRef.current) setBackgroundReleased(false)
+    }
+    doc.addEventListener('visibilitychange', onVisibility)
+    if (isHidden()) onVisibility()
+    return () => {
+      try { doc.removeEventListener('visibilitychange', onVisibility) } catch {}
+      clearTimer()
+    }
+  }, [])
+
+  // 后台释放态：待非保留窗格内容提交卸载（React commit）后，通知 controller 只保留 keep 集合会话引用
+  React.useEffect(() => {
+    if (!backgroundReleased) return undefined
+    const keep = backgroundKeepList(columnsState, activeCol, activeRow, statusMap)
+    const set = backgroundActionsRef.current.setBackgroundKeep
+    if (typeof set === 'function') {
+      try { set(keep) } catch {}
+    }
+    return undefined
+  }, [backgroundReleased, columnsState, activeCol, activeRow, statusMap])
 
   React.useEffect(() => {
     if (!focusPane || focusPane.phase === 'closing') return undefined
@@ -3341,8 +3478,10 @@ export function SessionSplitRoot(props) {
     const emptyPaneText = dssLabel(t, 'emptyPane').replace(/\{v\}/g, 'V').replace(/\{plus\}/g, '+')
     const title = sid ? sessionDisplayTitle(info, workspaceItems, dssLabel(t, 'newSession'), sid) : emptyPaneText
     const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
-    // 聚焦全屏就位（to/steady）后，非聚焦窗格内容卸载：不再渲染其会话/历史，配合 controller 释放引用
-    const hidePaneContent = !!(focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') && !focused)
+    // 聚焦全屏就位（to/steady）后，非聚焦窗格内容卸载：不再渲染其会话/历史，配合 controller 释放引用；
+    // 后台标签释放（hidden ≥60s）时，非激活且非 running/pending 的窗格内容同样卸载
+    const hidePaneContent = !!(focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') && !focused) ||
+      !!(backgroundReleased && !isActive && !(pending || running))
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)
     const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
@@ -3773,6 +3912,17 @@ export function SessionSplitRoot(props) {
           resetLayout()
         },
       }, dssLabel(t, 'resetLayout')),
+      dssEl('button', {
+        key: 'star-plugin',
+        type: 'button',
+        role: 'menuitem',
+        className: 'dss-menu-item',
+        onClick: () => {
+          setMenuOpen(false)
+          closePicker()
+          openStarPage()
+        },
+      }, dssLabel(t, 'starPlugin')),
       dssEl('div', { key: 'menu-sep', className: 'dss-menu-sep' }),
       dssEl('label', {
         key: 'style-row',
@@ -3862,6 +4012,36 @@ export function SessionSplitRoot(props) {
         onClick: requestExitFocus,
       })
     : null
+  const starGuideCard = !starGuideOff
+    ? dssEl('div', {
+        key: 'star-guide',
+        className: 'dss-star-guide',
+        role: 'region',
+        'aria-label': dssLabel(t, 'starGuideTitle'),
+      }, [
+        dssEl('div', { key: 'sg-title', className: 'dss-star-guide-title' }, dssLabel(t, 'starGuideTitle')),
+        dssEl('div', { key: 'sg-body' }, dssLabel(t, 'starGuideBody')),
+        dssEl('div', { key: 'sg-actions', className: 'dss-star-guide-actions' }, [
+          dssEl('button', {
+            key: 'sg-close',
+            type: 'button',
+            className: 'dss-star-guide-close',
+            onClick: () => {
+              if (typeof dismissStarGuide === 'function') dismissStarGuide()
+            },
+          }, dssLabel(t, 'starGuideClose')),
+          dssEl('button', {
+            key: 'sg-go',
+            type: 'button',
+            className: 'dss-star-guide-go',
+            onClick: () => {
+              if (typeof dismissStarGuide === 'function') dismissStarGuide()
+              openStarPage()
+            },
+          }, dssLabel(t, 'starGuideGo')),
+        ]),
+      ])
+    : null
   const noticeBanner = noticeState
     ? dssEl('div', {
         key: 'notice',
@@ -3896,7 +4076,7 @@ export function SessionSplitRoot(props) {
       '--dss-composer-h': inputHeight + 'px',
       '--dss-halo-level': (haloLevel / 100) + '',
     },
-  }, backdrop, toolbar, space, noticeBanner)
+  }, backdrop, toolbar, space, starGuideCard, noticeBanner)
 }
 
 export function SessionSplitRootSafe(props) {

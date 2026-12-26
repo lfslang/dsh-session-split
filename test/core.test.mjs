@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical } from '../src/core.mjs'
+import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical, dismissStarGuide } from '../src/core.mjs'
 
 const col = (splits, sessions) => ({ splits, sessions })
 
@@ -22,11 +22,11 @@ test('constants', () => {
 })
 test('isValidSessionId / isFraction', () => { assert.equal(isValidSessionId('abc'), true); assert.equal(isValidSessionId(''), false); assert.equal(isValidSessionId('a\u0001b'), false); assert.equal(isValidSessionId('x'.repeat(513)), false); assert.equal(isFraction(0.5), true); assert.equal(isFraction(0), false); assert.equal(isFraction(1), false); assert.equal(isFraction(NaN), false) })
 test('defaults', () => {
-  assert.deepEqual(defaultState({ narrow: false }), { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [], sessions: [null] }, { splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50 })
-  assert.deepEqual(defaultState({ narrow: true }), { version: 2, enabled: false, vertical: [], columns: [{ splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50 })
+  assert.deepEqual(defaultState({ narrow: false }), { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [], sessions: [null] }, { splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false })
+  assert.deepEqual(defaultState({ narrow: true }), { version: 2, enabled: false, vertical: [], columns: [{ splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false })
 })
 test('parse roundtrip + invalid fallback', () => {
-  const s = { version: 2, enabled: false, vertical: [0.3, 0.7], columns: [{ splits: [], sessions: ['a'] }, { splits: [0.4], sessions: ['b', 'c'] }, { splits: [], sessions: [null] }], active: { col: 1, row: 1 }, tabsSaved: true, inputHeight: 200, headerStyle: 'pill', strongFocus: true, haloLevel: 50 }
+  const s = { version: 2, enabled: false, vertical: [0.3, 0.7], columns: [{ splits: [], sessions: ['a'] }, { splits: [0.4], sessions: ['b', 'c'] }, { splits: [], sessions: [null] }], active: { col: 1, row: 1 }, tabsSaved: true, inputHeight: 200, headerStyle: 'pill', strongFocus: true, haloLevel: 50, starGuideOff: false }
   assert.deepEqual(parseState(serializeState(s), { narrow: false }), s)
   assert.deepEqual(parseState('bad', { narrow: true }), defaultState({ narrow: true }))
   assert.deepEqual(parseState(JSON.stringify({ version: 2, vertical: [0.8, 0.2] }), { narrow: false }), defaultState({ narrow: false }))
@@ -279,7 +279,7 @@ test('openSession / ensureCurrentCell / pruneSessions', () => {
 test('resetLayout keeps one session and clears splits', () => {
   const s = { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [0.4], sessions: ['a', 'b'] }, { splits: [], sessions: ['c'] }], active: { col: 0, row: 1 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card' }
   const r = resetLayout(s, 'b')
-  assert.deepEqual(r, { version: 2, enabled: true, vertical: [], columns: [{ splits: [], sessions: ['b'] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card', strongFocus: true, haloLevel: 50 })
+  assert.deepEqual(r, { version: 2, enabled: true, vertical: [], columns: [{ splits: [], sessions: ['b'] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card', strongFocus: true, haloLevel: 50, starGuideOff: false })
   assert.equal(cellCount(s), 3); assert.equal(allCells(s).length, 3)
   assert.deepEqual(allCells(s)[0], { col: 0, row: 0, id: 'a' })
 })
@@ -582,4 +582,23 @@ test('审计回归：写入口拒绝 [MIN_FRACTION, 1-MIN_FRACTION] 之外的 fr
   const h = { ...base, columns: [{ splits: [0.5], sessions: ['a', 'b'] }, { splits: [], sessions: [null] }] }
   assert.equal(moveHorizontal(h, 0, 0, 0.01), h)
   assert.equal(moveHorizontal(h, 0, 0, 0.99), h)
+})
+
+test('Star 引导：starGuideOff 默认 false、解析容错、dismissStarGuide 纯函数、resetLayout 保留', () => {
+  const s = defaultState({ narrow: false })
+  assert.equal(s.starGuideOff, false)
+  const parsed = parseState(JSON.stringify({ ...s, starGuideOff: true }), { narrow: false })
+  assert.equal(parsed.starGuideOff, true)
+  assert.equal(parseState(JSON.stringify({ ...s, starGuideOff: 'yes' }), { narrow: false }).starGuideOff, false, '非法值回退 false')
+  const noField = parseState(JSON.stringify({ ...s }), { narrow: false })
+  assert.equal(noField.starGuideOff, false, '旧数据缺字段回退 false')
+  assert.equal(typeof dismissStarGuide, 'function')
+  const off = dismissStarGuide(s)
+  assert.equal(off.starGuideOff, true)
+  assert.equal(s.starGuideOff, false, '纯函数不改原状态')
+  assert.equal(dismissStarGuide(off), off, '已关闭时返回原引用')
+  const reset = resetLayout({ ...off, starGuideOff: true }, 's1')
+  assert.equal(reset.starGuideOff, true, '重置布局保留 Star 引导关闭状态')
+  const round = parseState(serializeState(off), { narrow: false })
+  assert.equal(round.starGuideOff, true, '序列化往返保留字段')
 })
