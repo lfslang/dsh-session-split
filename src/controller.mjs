@@ -328,11 +328,13 @@ export function createController(deps) {
       }
     }
     // refs：仅在启用且列表就绪时保留格中存在的会话引用；
-    // 聚焦模式只保留聚焦格会话；后台标签释放只保留 keep 集合（激活格 + running/pending）会话
+    // 节能模式开启时：聚焦模式只保留聚焦格会话；后台标签释放只保留 keep 集合（激活格 + running/pending）会话；
+    // 节能模式关闭时：保留全部会话引用（不释放）
     if (state.enabled && ready) {
       const targetIds = new Set()
-      const focus = focusedCell
-      const bg = focus ? null : backgroundKeep
+      const eco = state.ecoMode !== false
+      const focus = eco ? focusedCell : null
+      const bg = eco && !focus ? backgroundKeep : null
       for (const cell of core.allCells(state)) {
         if (focus && (cell.col !== focus.col || cell.row !== focus.row)) continue
         if (bg && !bg.has(cell.col + ':' + cell.row)) continue
@@ -669,6 +671,10 @@ export function createController(deps) {
     withCoreChange(s => core.dismissStarGuide(s))
   }
 
+  function setEcoMode(enabled) {
+    withCoreChange(s => core.setEcoMode(s, enabled))
+  }
+
   function dismissNotice() {
     if (disposed || notice === '') return
     setNotice('')
@@ -878,6 +884,7 @@ export function createController(deps) {
       clearBackgroundKeep,
       dismissNotice,
       dismissStarGuide,
+      setEcoMode,
       notify,
       moveVertical,
       setVertical,

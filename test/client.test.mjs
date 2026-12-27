@@ -1934,7 +1934,7 @@ test('内存回收：聚焦模式卸载非聚焦窗格内容并释放其会话�
   const src = read('src/ui.mjs')
   const ctrl = read('src/controller.mjs')
   assert.ok(src.includes('setFocusedCell') && src.includes('clearFocusedCell'), 'UI 须在聚焦/退出时通知 controller 聚焦会话')
-  assert.ok(src.includes('const hidePaneContent = !!(focusPane && (focusPane.phase === \'to\' || focusPane.phase === \'steady\') && !focused)'), '聚焦全屏就位后非聚焦窗格内容须卸载')
+  assert.ok(src.includes('const hidePaneContent = ecoMode && (!!(focusPane && (focusPane.phase === \'to\' || focusPane.phase === \'steady\') && !focused)'), '聚焦全屏就位后非聚焦窗格内容须卸载（受节能模式门控）')
   assert.ok(src.includes("className: 'dss-content-suspended'"), '非聚焦窗格须渲染轻量占位而非会话内容')
   assert.ok(src.includes('setFocusedCell(focusPane.col, focusPane.row)'), '聚焦就位后须设置聚焦会话（释放其余会话引用）')
   assert.ok(src.includes('try { clearFocusedCell() } catch {}'), '退出聚焦/卸载须清除聚焦状态')
@@ -1980,5 +1980,41 @@ test('Star 引导：菜单项 + 一次性引导卡片 + GitHub 链接 + locale �
     const zhPart = loc.slice(zh, en)
     const enPart = loc.slice(en)
     assert.ok(zhPart.includes(`${key}:`) && enPart.includes(`${key}:`), `locale 须含键 ${key}（zh/en）`)
+  }
+})
+
+test('节能模式：菜单勾选行 + locale 键 + 释放门控', () => {
+  const src = read('src/ui.mjs')
+  assert.ok(src.includes('const ecoMode = useSplit(s => s.ecoMode !== false)'), 'ecoMode 须从 split store 读取')
+  assert.ok(src.includes("key: 'eco-row'") && src.includes("dssLabel(t, 'ecoMode')"), '分屏菜单须含节能模式勾选行')
+  assert.ok(src.includes('setEcoMode'), '须接线 controller setEcoMode action')
+  assert.ok(src.includes('ecoMode && ('), '窗格内容卸载须受节能模式门控')
+  const loc = read('src/locales.mjs')
+  const zh = loc.indexOf('zh: {'); const en = loc.indexOf('en: {')
+  assert.ok(loc.slice(zh, en).includes('ecoMode:') && loc.slice(en).includes('ecoMode:'), 'locale 须含 ecoMode 键（zh/en）')
+  const core = read('src/core.mjs')
+  assert.ok(core.includes('export function setEcoMode'), 'core 须导出 setEcoMode')
+  assert.ok(core.includes('ecoMode: data.ecoMode !== false'), '解析须默认开')
+})
+
+test('菜单悬停提示与功能介绍：data-tip 覆盖、? 按钮、介绍列表、locale 键', () => {
+  const src = read('src/ui.mjs')
+  for (const k of ['tipCloseSplit', 'tipResetLayout', 'tipStarPlugin', 'tipEcoMode', 'tipHeaderStyle', 'tipHaloStatic', 'tipHaloDynamic', 'tipInputHeight', 'tipMenuHelp']) {
+    assert.ok(src.includes(`'data-tip': dssLabel(t, '${k}')`), `须为对应菜单行挂 data-tip ${k}`)
+  }
+  assert.ok(src.includes("key: 'menu-help-btn'") && src.includes("key: 'menu-head'"), '菜单须含头部与 ? 按钮')
+  assert.ok(src.includes('menuHelpOpen') && src.includes('setMenuHelpOpen'), '须有介绍开关状态')
+  assert.ok(src.includes('dss-menu-help-row') && src.includes('MENU_HELP_FEATURES'), '介绍列表须渲染各功能行')
+  assert.ok(src.includes('.dss-menu [data-tip]:hover::after') && src.includes('.dss-menu [data-tip]:focus-within::after'), '提示条须悬停与键盘聚焦显示')
+  assert.ok(!src.includes('tipFocusAlert'), '整体功能描述须移除（静态/动态分区单独描述）')
+  assert.ok(src.includes("key: 'halo-static-area'") && src.includes("key: 'halo-dynamic-area'"), '静态/动态两区须各自挂提示')
+  assert.ok(src.includes('width: max-content;'), '提示条须横向排布（max-content 脱离窄父宽）')
+  assert.ok(src.includes('background: rgba(17, 17, 17, .88);'), '提示条须有深色回退面')
+  assert.ok(src.includes('color-mix(in srgb, var(--dsw-alias-label-primary, #222) 90%, transparent)'), '提示条须按主题反色（label/bg 变量反转）以在深浅主题下都与菜单面区分')
+  assert.ok(src.includes("if (!menuOpen) setMenuHelpOpen(false)"), '菜单关闭须复位介绍状态')
+  const loc = read('src/locales.mjs')
+  const zh = loc.indexOf('zh: {'); const en = loc.indexOf('en: {')
+  for (const k of ['menuHelp', 'menuHelpClose', 'tipMenuHelp', 'tipCloseSplit', 'tipResetLayout', 'tipStarPlugin', 'tipEcoMode', 'tipHeaderStyle', 'tipHaloStatic', 'tipHaloDynamic', 'tipInputHeight']) {
+    assert.ok(loc.slice(zh, en).includes(`${k}:`) && loc.slice(en).includes(`${k}:`), `locale 须含键 ${k}（zh/en）`)
   }
 })

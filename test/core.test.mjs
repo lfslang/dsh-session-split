@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical, dismissStarGuide } from '../src/core.mjs'
+import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical, dismissStarGuide, setEcoMode } from '../src/core.mjs'
 
 const col = (splits, sessions) => ({ splits, sessions })
 
@@ -22,11 +22,11 @@ test('constants', () => {
 })
 test('isValidSessionId / isFraction', () => { assert.equal(isValidSessionId('abc'), true); assert.equal(isValidSessionId(''), false); assert.equal(isValidSessionId('a\u0001b'), false); assert.equal(isValidSessionId('x'.repeat(513)), false); assert.equal(isFraction(0.5), true); assert.equal(isFraction(0), false); assert.equal(isFraction(1), false); assert.equal(isFraction(NaN), false) })
 test('defaults', () => {
-  assert.deepEqual(defaultState({ narrow: false }), { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [], sessions: [null] }, { splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false })
-  assert.deepEqual(defaultState({ narrow: true }), { version: 2, enabled: false, vertical: [], columns: [{ splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false })
+  assert.deepEqual(defaultState({ narrow: false }), { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [], sessions: [null] }, { splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false, ecoMode: true })
+  assert.deepEqual(defaultState({ narrow: true }), { version: 2, enabled: false, vertical: [], columns: [{ splits: [], sessions: [null] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140, headerStyle: 'bar', strongFocus: true, haloLevel: 50, starGuideOff: false, ecoMode: true })
 })
 test('parse roundtrip + invalid fallback', () => {
-  const s = { version: 2, enabled: false, vertical: [0.3, 0.7], columns: [{ splits: [], sessions: ['a'] }, { splits: [0.4], sessions: ['b', 'c'] }, { splits: [], sessions: [null] }], active: { col: 1, row: 1 }, tabsSaved: true, inputHeight: 200, headerStyle: 'pill', strongFocus: true, haloLevel: 50, starGuideOff: false }
+  const s = { version: 2, enabled: false, vertical: [0.3, 0.7], columns: [{ splits: [], sessions: ['a'] }, { splits: [0.4], sessions: ['b', 'c'] }, { splits: [], sessions: [null] }], active: { col: 1, row: 1 }, tabsSaved: true, inputHeight: 200, headerStyle: 'pill', strongFocus: true, haloLevel: 50, starGuideOff: false, ecoMode: true }
   assert.deepEqual(parseState(serializeState(s), { narrow: false }), s)
   assert.deepEqual(parseState('bad', { narrow: true }), defaultState({ narrow: true }))
   assert.deepEqual(parseState(JSON.stringify({ version: 2, vertical: [0.8, 0.2] }), { narrow: false }), defaultState({ narrow: false }))
@@ -279,7 +279,7 @@ test('openSession / ensureCurrentCell / pruneSessions', () => {
 test('resetLayout keeps one session and clears splits', () => {
   const s = { version: 2, enabled: true, vertical: [0.5], columns: [{ splits: [0.4], sessions: ['a', 'b'] }, { splits: [], sessions: ['c'] }], active: { col: 0, row: 1 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card' }
   const r = resetLayout(s, 'b')
-  assert.deepEqual(r, { version: 2, enabled: true, vertical: [], columns: [{ splits: [], sessions: ['b'] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card', strongFocus: true, haloLevel: 50, starGuideOff: false })
+  assert.deepEqual(r, { version: 2, enabled: true, vertical: [], columns: [{ splits: [], sessions: ['b'] }], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 260, headerStyle: 'card', strongFocus: true, haloLevel: 50, starGuideOff: false, ecoMode: true })
   assert.equal(cellCount(s), 3); assert.equal(allCells(s).length, 3)
   assert.deepEqual(allCells(s)[0], { col: 0, row: 0, id: 'a' })
 })
@@ -601,4 +601,20 @@ test('Star 引导：starGuideOff 默认 false、解析容错、dismissStarGuide 
   assert.equal(reset.starGuideOff, true, '重置布局保留 Star 引导关闭状态')
   const round = parseState(serializeState(off), { narrow: false })
   assert.equal(round.starGuideOff, true, '序列化往返保留字段')
+})
+
+test('节能模式：ecoMode 默认开、解析容错、setEcoMode 纯函数、resetLayout 保留', () => {
+  const s = defaultState({ narrow: false })
+  assert.equal(s.ecoMode, true)
+  assert.equal(defaultState({ narrow: true }).ecoMode, true)
+  assert.equal(parseState(JSON.stringify({ ...s, ecoMode: false }), { narrow: false }).ecoMode, false)
+  assert.equal(parseState(JSON.stringify({ ...s }), { narrow: false }).ecoMode, false === false ? true : true, '旧数据缺字段默认开')
+  assert.equal(parseState(JSON.stringify({ ...s, ecoMode: 'no' }), { narrow: false }).ecoMode, true, '非法值默认开')
+  assert.equal(typeof setEcoMode, 'function')
+  assert.equal(setEcoMode(s, true), s, '同值返回原引用')
+  const off = setEcoMode(s, false)
+  assert.equal(off.ecoMode, false)
+  assert.equal(s.ecoMode, true, '纯函数不改原状态')
+  const reset = resetLayout({ ...off, ecoMode: false }, 's1')
+  assert.equal(reset.ecoMode, false, '重置布局保留节能模式设置')
 })

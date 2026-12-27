@@ -53,6 +53,18 @@ const PICKER_SORT_KEY = 'dsh-session-split.picker-sort'
 // Star 引导：新标签打开 GitHub 仓库页（用户手动点 Star；不做 OAuth 自动打星）
 const GITHUB_STAR_URL = 'https://github.com/lfslang/dsh-session-split'
 
+// 菜单功能介绍列表（名称键 + 提示键）
+const MENU_HELP_FEATURES = [
+  ['closeSplit', 'tipCloseSplit'],
+  ['resetLayout', 'tipResetLayout'],
+  ['starPlugin', 'tipStarPlugin'],
+  ['ecoMode', 'tipEcoMode'],
+  ['headerStyle', 'tipHeaderStyle'],
+  ['haloStatic', 'tipHaloStatic'],
+  ['haloDynamic', 'tipHaloDynamic'],
+  ['inputHeight', 'tipInputHeight'],
+]
+
 function openStarPage() {
   if (typeof window === 'undefined' || typeof window.open !== 'function') return
   try { window.open(GITHUB_STAR_URL, '_blank', 'noopener,noreferrer') } catch {}
@@ -248,6 +260,66 @@ export const UI_CSS = `
   cursor: pointer;
 }
 .dss-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dss-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+}
+.dss-menu-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary, #222); }
+.dss-menu-help-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-primary, rgba(0,0,0,.2));
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dss-menu [data-tip] { position: relative; }
+.dss-menu [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  z-index: 80;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: rgba(17, 17, 17, .88);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary, #222) 90%, transparent);
+  color: var(--dsw-alias-bg-base, #fff);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary, #222) 25%, transparent);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .28);
+  backdrop-filter: blur(4px);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: normal;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+.dss-menu [data-tip]:hover::after,
+.dss-menu [data-tip]:focus-within::after { opacity: 1; visibility: visible; }
+.dss-menu-help-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+}
+.dss-menu-help-name { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary, #222); }
+.dss-menu-help-desc { font-size: 11px; line-height: 16px; opacity: .75; }
 .dss-menu-sep {
   height: 1px;
   margin: 4px 0;
@@ -272,6 +344,8 @@ export const UI_CSS = `
   accent-color: var(--dsw-alias-state-business-primary);
   cursor: pointer;
 }
+.dss-halo-area { display: flex; align-items: center; gap: 6px; }
+.dss-halo-row { justify-content: space-between; }
 .dss-halo-row .dss-focus-toggle {
   margin-left: 0;
   flex: none;
@@ -1488,6 +1562,7 @@ export function SessionSplitRoot(props) {
     setBackgroundKeep,
     clearBackgroundKeep,
     dismissStarGuide,
+    setEcoMode,
     renderSlot,
     SessionProvider,
     useSessions,
@@ -1503,6 +1578,7 @@ export function SessionSplitRoot(props) {
   const inputHeightState = useSplit(s => s.inputHeight)
   const headerStyleState = useSplit(s => s.headerStyle)
   const starGuideOff = useSplit(s => s.starGuideOff === true)
+  const ecoMode = useSplit(s => s.ecoMode !== false)
   const strongFocusState = useSplit(s => s.strongFocus)
   const haloLevelState = useSplit(s => s.haloLevel)
   const noticeState = useSplit(s => s.notice)
@@ -1680,6 +1756,8 @@ export function SessionSplitRoot(props) {
     setHistTick(v => v + 1)
   }
   const [menuOpen, setMenuOpen] = React.useState(false)
+  const [menuHelpOpen, setMenuHelpOpen] = React.useState(false)
+  React.useEffect(() => { if (!menuOpen) setMenuHelpOpen(false) }, [menuOpen])
   const [picker, setPicker] = React.useState(null)
   const [wsPicker, setWsPicker] = React.useState(null)
   const [renameTarget, setRenameTarget] = React.useState(null)
@@ -2259,14 +2337,14 @@ export function SessionSplitRoot(props) {
 
   // 后台释放态：待非保留窗格内容提交卸载（React commit）后，通知 controller 只保留 keep 集合会话引用
   React.useEffect(() => {
-    if (!backgroundReleased) return undefined
+    if (!backgroundReleased || !ecoMode) return undefined
     const keep = backgroundKeepList(columnsState, activeCol, activeRow, statusMap)
     const set = backgroundActionsRef.current.setBackgroundKeep
     if (typeof set === 'function') {
       try { set(keep) } catch {}
     }
     return undefined
-  }, [backgroundReleased, columnsState, activeCol, activeRow, statusMap])
+  }, [backgroundReleased, ecoMode, columnsState, activeCol, activeRow, statusMap])
 
   React.useEffect(() => {
     if (!focusPane || focusPane.phase === 'closing') return undefined
@@ -3480,8 +3558,8 @@ export function SessionSplitRoot(props) {
     const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
     // 聚焦全屏就位（to/steady）后，非聚焦窗格内容卸载：不再渲染其会话/历史，配合 controller 释放引用；
     // 后台标签释放（hidden ≥60s）时，非激活且非 running/pending 的窗格内容同样卸载
-    const hidePaneContent = !!(focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') && !focused) ||
-      !!(backgroundReleased && !isActive && !(pending || running))
+    const hidePaneContent = ecoMode && (!!(focusPane && (focusPane.phase === 'to' || focusPane.phase === 'steady') && !focused) ||
+      !!(backgroundReleased && !isActive && !(pending || running)))
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)
     const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
@@ -3883,18 +3961,13 @@ export function SessionSplitRoot(props) {
       },
     }, dssLabel(t, 'split')),
   ]
-  if (menuOpen) {
-    toolbarChildren.push(dssEl('div', {
-      key: 'split-menu',
-      className: 'dss-menu',
-      role: 'menu',
-      'aria-label': dssLabel(t, 'splitMenu'),
-    }, [
+  const menuItems = [
       dssEl('button', {
         key: 'close-split',
         type: 'button',
         role: 'menuitem',
         className: 'dss-menu-item',
+        'data-tip': dssLabel(t, 'tipCloseSplit'),
         onClick: () => {
           setMenuOpen(false)
           closePicker()
@@ -3906,6 +3979,7 @@ export function SessionSplitRoot(props) {
         type: 'button',
         role: 'menuitem',
         className: 'dss-menu-item',
+        'data-tip': dssLabel(t, 'tipResetLayout'),
         onClick: () => {
           setMenuOpen(false)
           closePicker()
@@ -3917,6 +3991,7 @@ export function SessionSplitRoot(props) {
         type: 'button',
         role: 'menuitem',
         className: 'dss-menu-item',
+        'data-tip': dssLabel(t, 'tipStarPlugin'),
         onClick: () => {
           setMenuOpen(false)
           closePicker()
@@ -3927,6 +4002,7 @@ export function SessionSplitRoot(props) {
       dssEl('label', {
         key: 'style-row',
         className: 'dss-menu-row',
+        'data-tip': dssLabel(t, 'tipHeaderStyle'),
       },
       dssEl('span', { key: 'style-label', className: 'dss-menu-label' }, dssLabel(t, 'headerStyle')),
       dssEl('select', {
@@ -3943,44 +4019,66 @@ export function SessionSplitRoot(props) {
         value: style,
       }, dssLabel(t, DSS_HEADER_STYLE_KEYS[style] || style))))),
       dssEl('div', {
+        key: 'eco-row',
+        className: 'dss-menu-row dss-eco-row',
+        'data-tip': dssLabel(t, 'tipEcoMode'),
+      },
+      dssEl('span', { key: 'eco-label', className: 'dss-menu-label' }, dssLabel(t, 'ecoMode')),
+      dssEl('input', {
+        key: 'eco-toggle',
+        type: 'checkbox',
+        className: 'dss-focus-toggle',
+        checked: ecoMode,
+        'aria-label': dssLabel(t, 'ecoMode'),
+        onChange: (event) => {
+          const checked = !!(event && event.target && event.target.checked)
+          if (typeof setEcoMode === 'function') setEcoMode(checked)
+        },
+      })),
+      dssEl('div', {
         key: 'focus-alert-row',
         className: 'dss-menu-row dss-focus-alert-row',
       },
       dssEl('span', { key: 'focus-alert-label', className: 'dss-menu-label' }, dssLabel(t, 'focusAlert'))),
-      dssEl('label', {
+      dssEl('div', {
         key: 'halo-row',
         className: 'dss-menu-row dss-halo-row',
       },
-      dssEl('span', { key: 'halo-static-label', className: 'dss-menu-label' }, dssLabel(t, 'haloStatic')),
-      dssEl('input', {
-        key: 'halo-slider',
-        type: 'range',
-        className: 'dss-height-slider dss-halo-slider',
-        min: HALO_LEVEL_MIN,
-        max: HALO_LEVEL_MAX,
-        step: HALO_LEVEL_STEP,
-        value: haloLevel,
-        disabled: strongFocus,
-        'aria-label': dssLabel(t, 'haloStatic'),
-        onChange: (event) => {
-          const value = event && event.target ? Number(event.target.value) : NaN
-          if (Number.isFinite(value) && typeof setHaloLevel === 'function') setHaloLevel(value)
-        },
-      }),
-      dssEl('input', {
-        key: 'dynamic-toggle',
-        type: 'checkbox',
-        className: 'dss-focus-toggle',
-        checked: strongFocus,
-        'aria-label': dssLabel(t, 'haloDynamic'),
-        onChange: (event) => {
-          const checked = !!(event && event.target && event.target.checked)
-          if (typeof setStrongFocus === 'function') setStrongFocus(checked)
-        },
-      }),
-      dssEl('span', { key: 'dynamic-label', className: 'dss-menu-label' }, dssLabel(t, 'haloDynamic'))),
+      dssEl('div', { key: 'halo-static-area', className: 'dss-halo-area', 'data-tip': dssLabel(t, 'tipHaloStatic') }, [
+        dssEl('span', { key: 'halo-static-label', className: 'dss-menu-label' }, dssLabel(t, 'haloStatic')),
+        dssEl('input', {
+          key: 'halo-slider',
+          type: 'range',
+          className: 'dss-height-slider dss-halo-slider',
+          min: HALO_LEVEL_MIN,
+          max: HALO_LEVEL_MAX,
+          step: HALO_LEVEL_STEP,
+          value: haloLevel,
+          disabled: strongFocus,
+          'aria-label': dssLabel(t, 'haloStatic'),
+          onChange: (event) => {
+            const value = event && event.target ? Number(event.target.value) : NaN
+            if (Number.isFinite(value) && typeof setHaloLevel === 'function') setHaloLevel(value)
+          },
+        }),
+      ]),
+      dssEl('div', { key: 'halo-dynamic-area', className: 'dss-halo-area', 'data-tip': dssLabel(t, 'tipHaloDynamic') }, [
+        dssEl('input', {
+          key: 'dynamic-toggle',
+          type: 'checkbox',
+          className: 'dss-focus-toggle',
+          checked: strongFocus,
+          'aria-label': dssLabel(t, 'haloDynamic'),
+          onChange: (event) => {
+            const checked = !!(event && event.target && event.target.checked)
+            if (typeof setStrongFocus === 'function') setStrongFocus(checked)
+          },
+        }),
+        dssEl('span', { key: 'dynamic-label', className: 'dss-menu-label' }, dssLabel(t, 'haloDynamic')),
+      ])),
       dssEl('label', {
         key: 'height-row',
+        'data-tip': dssLabel(t, 'tipInputHeight'),
         className: 'dss-menu-row',
       },
       dssEl('span', { key: 'height-label', className: 'dss-menu-label' }, dssLabel(t, 'inputHeight')),
@@ -3999,7 +4097,33 @@ export function SessionSplitRoot(props) {
         },
       }),
       dssEl('span', { key: 'height-value', className: 'dss-menu-value' }, inputHeight + 'px')),
-    ]))
+  ]
+  const menuHead = dssEl('div', { key: 'menu-head', className: 'dss-menu-head' }, [
+    dssEl('span', { key: 'menu-title', className: 'dss-menu-title' }, menuHelpOpen ? dssLabel(t, 'menuHelp') : dssLabel(t, 'splitMenu')),
+    dssEl('button', {
+      key: 'menu-help-btn',
+      type: 'button',
+      className: 'dss-menu-help-btn',
+      'aria-label': dssLabel(t, menuHelpOpen ? 'menuHelpClose' : 'menuHelp'),
+      title: dssLabel(t, 'menuHelp'),
+      'data-tip': dssLabel(t, 'tipMenuHelp'),
+      onClick: () => setMenuHelpOpen(open => !open),
+    }, menuHelpOpen ? '×' : '?'),
+  ])
+  const menuHelpList = MENU_HELP_FEATURES.map(([nameKey, tipKey]) => dssEl('div', {
+    key: 'help-' + nameKey,
+    className: 'dss-menu-help-row',
+  }, [
+    dssEl('span', { key: 'hn', className: 'dss-menu-help-name' }, dssLabel(t, nameKey)),
+    dssEl('span', { key: 'hd', className: 'dss-menu-help-desc' }, dssLabel(t, tipKey)),
+  ]))
+  if (menuOpen) {
+    toolbarChildren.push(dssEl('div', {
+      key: 'split-menu',
+      className: 'dss-menu',
+      role: 'menu',
+      'aria-label': dssLabel(t, 'splitMenu'),
+    }, [menuHead, ...(menuHelpOpen ? menuHelpList : menuItems)]))
   }
   const toolbar = dssEl('div', { className: 'dss-toolbar', ref: (node) => { toolbarRef.current = node } }, toolbarChildren)
   const space = dssEl('div', { ref: spaceRef, className: 'dss-space' }, columnNodes.concat(verticalNodes))

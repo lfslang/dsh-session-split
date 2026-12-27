@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CUR = '0.5.2'
+CUR = '0.5.3'
 
 PHASES = [
     ('0.1.0 – 0.1.2', '首版与基础可用性', [
@@ -75,6 +75,9 @@ PHASES = [
     ('0.5.2', '后台标签释放与 Star 引导', [
         '0.5.2：后台标签页释放（hidden ≥60s 只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载并 release，回前台恢复；60s 内切回不释放；Safari 后台定时器节流）；Star 引导（分屏菜单「Star 本插件 ⭐」+ 一次性引导卡片，新标签打开 GitHub 仓库页，关闭持久化不再显示）；状态新增 starGuideOff（旧存储兼容）；测试 298 项全部通过。',
     ]),
+    ('0.5.3', 'Eco 模式、菜单提示与功能介绍', [
+        '0.5.3：Eco 模式开关（ecoMode 默认开，关闭后聚焦释放与后台标签释放均不生效、保留全部会话引用与内容；resetLayout 保留；旧存储默认开）；菜单每行/项悬停与键盘聚焦提示条（下方显示、移走/失焦隐藏，width max-content 横排，color-mix 用宿主主题变量反色）；菜单头部「?」按钮展开 8 项功能简介（再点 × 收起、关闭菜单复位）；关闭分屏提示补充「布局会保存、再次开启恢复」；激活窗格提醒静态/动态两区分别独立提示、移除整体描述；测试 302 项全部通过。',
+    ]),
 ]
 
 
@@ -103,17 +106,16 @@ def main():
     lines = []
     lines.append('# DSH分屏插件 · 版本迭代日志')
     lines.append('')
-    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.2`（2026-12-26），共 %d 个版本。' % len(versions))
+    lines.append('> 覆盖 `v0.1.0`（2026-12-16）至 `v0.5.3`（2026-12-27），共 %d 个版本。' % len(versions))
     lines.append('> 数据来源：项目 `CHANGELOG.md` 与本地 git 历史。每个版本的完整更新条目都在本文末尾的「完整版本记录」中；前面先给出当前发布说明、迭代主线和版本总览，便于快速浏览。')
     lines.append('')
-    lines.append('## 当前版本发布说明（v0.5.2）')
+    lines.append('## 当前版本发布说明（v0.5.3）')
     lines.append('')
-    lines.append('- **后台标签页释放**：页面 hidden 持续 ≥60s 后只保留激活格 + running/pending 会话引用，非激活空闲窗格内容卸载（`dss-content-suspended` 占位）并 release 触发 DSH 历史 teardown；回前台立即恢复；60s 内切回不释放；Safari 后台定时器节流。')
-    lines.append('- **Star 引导**：分屏菜单新增「Star 本插件 ⭐」菜单项；启用分屏后显示一次性引导卡片（去 Star/暂不），点击新标签打开 GitHub 仓库页（noopener）；关闭后持久化 `starGuideOff` 不再显示；不做 OAuth 自动打星。')
-    lines.append('- **聚焦模式内存回收（0.5.1 起）**：聚焦稳态卸载非聚焦窗格内容并只保留聚焦格会话引用；退出/失效/disable/unmount 恢复。')
-    lines.append('- **状态与兼容**：新增 `starGuideOff` 字段（缺省/非法回退 false，旧存储兼容）；`resetLayout` 保留该字段。')
-    lines.append('- **文档与资产**：README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.2。')
-    lines.append('- **实测与发布**：`npm test` 298 项全部通过；headless Chrome 实测后台释放（隐藏 5s 不释放/63s 释放非激活空闲窗格/回前台恢复）与 Star 引导（卡片显示/关闭/持久化/重载不重现、菜单项与去 Star 打开仓库页）、控制台零报错；npm 与 GitHub Release v0.5.2 同步发布。')
+    lines.append('- **Eco 模式开关**：分屏菜单「Eco 模式 / Eco mode」勾选（`ecoMode`，默认开＝保持 0.5.2 行为）；关闭后聚焦释放与后台标签释放均不生效（保留全部会话引用、窗格内容不卸载，回前台零加载）；`resetLayout` 保留；旧存储缺字段默认开。')
+    lines.append('- **菜单悬停/聚焦提示**：每行/项挂 `data-tip`，悬停或键盘聚焦（`:focus-within`）时在行下方显示提示条、移走/失焦即隐藏（纯 CSS 伪元素）；`width: max-content` 横排，`color-mix` 按宿主主题反色（浅色主题深框白字、深色主题浅框深字）；关闭分屏提示补充布局保存/恢复说明。')
+    lines.append('- **菜单「?」功能介绍**：菜单头部「?」按钮点击在菜单内替换展开 8 项功能简介（关闭分屏/重置布局/Star/Eco 模式/标题样式/静态提醒强度/动态提醒/输入框高度），再点 × 收起，菜单关闭自动复位；激活窗格提醒静态/动态两区分别独立提示，移除整体描述，文案定为「激活窗格外圈静态光晕强度设定」「开启后光晕以呼吸动画动态闪动」。')
+    lines.append('- **文档与资产**：README/GUIDE/站点/共享资料包/版本日志更新为 v0.5.3。')
+    lines.append('- **实测与发布**：`npm test` 302 项全部通过；headless Chrome 实测悬停/移走/聚焦提示 opacity 1/0/1、提示条横排反色、? 介绍 8 行与复位、Eco 关闭后聚焦不卸载且重开恢复释放、控制台零报错；npm 与 GitHub Release v0.5.3 同步发布。')
     lines.append('')
     lines.append('## 迭代主线')
     lines.append('')

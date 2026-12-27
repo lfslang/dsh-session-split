@@ -50,9 +50,9 @@ function emptyColumn() {
 
 export function defaultState({ narrow }) {
   if (narrow) {
-    return { version: STATE_VERSION, enabled: false, vertical: [], columns: [emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT, starGuideOff: false }
+    return { version: STATE_VERSION, enabled: false, vertical: [], columns: [emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT, starGuideOff: false, ecoMode: true }
   }
-  return { version: STATE_VERSION, enabled: true, vertical: [0.5], columns: [emptyColumn(), emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT, starGuideOff: false }
+  return { version: STATE_VERSION, enabled: true, vertical: [0.5], columns: [emptyColumn(), emptyColumn()], active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: INPUT_HEIGHT_DEFAULT, headerStyle: HEADER_STYLE_DEFAULT, strongFocus: true, haloLevel: HALO_LEVEL_DEFAULT, starGuideOff: false, ecoMode: true }
 }
 
 export function serializeState(state) {
@@ -155,7 +155,7 @@ export function parseState(raw, { narrow }) {
   const rawHaloLevel = typeof data.haloLevel === 'number' && Number.isFinite(data.haloLevel)
     ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(data.haloLevel)))
     : HALO_LEVEL_DEFAULT
-  return { version: STATE_VERSION, enabled, vertical: normVertical, columns: normColumns, active, tabsSaved, inputHeight, headerStyle, strongFocus, haloLevel: rawHaloLevel, starGuideOff: data.starGuideOff === true }
+  return { version: STATE_VERSION, enabled, vertical: normVertical, columns: normColumns, active, tabsSaved, inputHeight, headerStyle, strongFocus, haloLevel: rawHaloLevel, starGuideOff: data.starGuideOff === true, ecoMode: data.ecoMode !== false }
 }
 
 export function setEnabled(state, enabled) {
@@ -193,6 +193,13 @@ export function setHaloLevel(state, value) {
 export function dismissStarGuide(state) {
   if (!state || state.starGuideOff === true) return state
   return { ...state, starGuideOff: true }
+}
+
+// 节能模式：开＝聚焦/后台释放生效（默认）；关＝保留全部会话引用，回前台零加载
+export function setEcoMode(state, enabled) {
+  const value = enabled !== false
+  if (!state || state.ecoMode === value) return state
+  return { ...state, ecoMode: value }
 }
 
 // 新增分割线（列/行共用同一策略）：既有位置按 fraction 同比例压缩，末尾追加 fraction；
@@ -521,7 +528,7 @@ export function resetLayout(state, sessionId) {
     ? normalizeInputHeight(state.inputHeight)
     : INPUT_HEIGHT_DEFAULT
   const headerStyle = HEADER_STYLES.includes(state.headerStyle) ? state.headerStyle : HEADER_STYLE_DEFAULT
-  return { version: STATE_VERSION, enabled: state.enabled, vertical: [], columns: [{ splits: [], sessions: [id] }], active: { col: 0, row: 0 }, tabsSaved: state.tabsSaved, inputHeight, headerStyle, strongFocus: state.strongFocus !== false, haloLevel: typeof state.haloLevel === 'number' && Number.isFinite(state.haloLevel) ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(state.haloLevel))) : HALO_LEVEL_DEFAULT, starGuideOff: state.starGuideOff === true }
+  return { version: STATE_VERSION, enabled: state.enabled, vertical: [], columns: [{ splits: [], sessions: [id] }], active: { col: 0, row: 0 }, tabsSaved: state.tabsSaved, inputHeight, headerStyle, strongFocus: state.strongFocus !== false, haloLevel: typeof state.haloLevel === 'number' && Number.isFinite(state.haloLevel) ? Math.min(HALO_LEVEL_MAX, Math.max(HALO_LEVEL_MIN, Math.round(state.haloLevel))) : HALO_LEVEL_DEFAULT, starGuideOff: state.starGuideOff === true, ecoMode: state.ecoMode !== false }
 }
 
 export function allCells(state) {
