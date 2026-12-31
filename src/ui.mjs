@@ -1,8 +1,8 @@
 // session-split 客户端 UI：动态分割布局、拖动分割线/控制点、格头与会话选择器、共用输入框测量。
 // 仅使用 React.createElement（无 JSX）与 --dsw-alias-* 主题 token。
-import { MAX_VERTICAL, MAX_HORIZONTAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount } from './core.mjs'
+import { MAX_VERTICAL, MAX_HORIZONTAL, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, HALO_LEVEL_MIN, HALO_LEVEL_MAX, HALO_LEVEL_DEFAULT, HALO_LEVEL_STEP, cellCount, paneHeroPhase } from './core.mjs'
 import { columnWidths, cellHeights, canAddVertical, canAddHorizontal, compressedAddRange, verticalDropAction, horizontalDropAction, shouldDockTop, createsFixedContainingBlock, clampComposerHeight, composerExtraHeight, composerTailHeight, focusPaneRect, verticalRebalanceTarget, canAddVerticalCompressed, relativeToFixedBlock } from './geometry.mjs'
-import { filterPickerOptions, filterWorkspaceOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, availableWorkspaceOptions, sortSessionOptions, sessionDisplayTitle, paneHistoryNext, paneHistoryPick, paneHistoryMove } from './picker.mjs'
+import { filterPickerOptions, pickerRows, nextPickerIndex, pickerOptionId, pickerListId, otherCellSessionIds, availableSessionOptions, sortSessionOptions, sessionDisplayTitle, paneHistoryNext, paneHistoryPick, paneHistoryMove } from './picker.mjs'
 
 const dssEl = React.createElement
 
@@ -449,6 +449,8 @@ export const UI_CSS = `
   color: var(--dsw-alias-label-primary);
   border-bottom: 1px solid var(--dsw-alias-border-l3);
   box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .dss-pane-header > * {
   position: relative;
@@ -598,12 +600,18 @@ export const UI_CSS = `
   }
 }
 .dss-pane[data-active="true"] {
+  --dss-hero-card-rim: inset 0 0 0 1px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --dss-hero-card-shadow: 0 12px 32px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --dss-hero-card-focus-rim: inset 0 0 0 1.5px rgba(15, 23, 42, 0.55);
   --dss-float-shadow: 0 22px 48px rgba(15, 23, 42, 0.34), 0 8px 18px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.16);
   --dss-frame-line: #ffffff;
   --dss-float-rim: inset 0 0 0 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.5);
   overflow: visible;
 }
 body[data-ds-dark-theme] .dss-pane[data-active="true"] {
+  --dss-hero-card-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --dss-hero-card-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.5);
+  --dss-hero-card-focus-rim: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6), 0 0 0 3px rgba(255, 255, 255, 0.14);
   --dss-float-shadow: 0 24px 56px rgba(0, 0, 0, 0.9), 0 10px 24px rgba(0, 0, 0, 0.75), 0 0 26px rgba(255, 255, 255, 0.14);
   --dss-float-rim: inset 0 0 0 1px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
@@ -1070,6 +1078,55 @@ body[data-ds-dark-theme] .dss-active-halo {
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
+.dss-hero-host { height: 100%; }
+.dss-content-wrap { height: 100%; }
+.dss-content-loading { height: 100%; }
+.dss-native-return {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  z-index: 3000;
+  pointer-events: auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+.dss-native-return[data-dragging="true"] { cursor: grabbing; }
+.dss-native-return {
+  border-color: rgba(255, 212, 0, .9);
+  animation: dss-return-glow 2.2s ease-in-out infinite;
+}
+@keyframes dss-return-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(255, 212, 0, 0.25), 0 2px 8px rgba(0, 0, 0, .18);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 18px 6px rgba(255, 212, 0, 0.85), 0 2px 8px rgba(0, 0, 0, .18);
+    filter: brightness(1.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dss-native-return { animation: none; }
+}
+.dss-content-wrap.dss-hero-settle { animation: dss-hero-settle 220ms ease-out; }
+@keyframes dss-hero-settle {
+  from { opacity: 0.55; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dss-content-wrap.dss-hero-settle { animation: none; }
+}
 .dss-pane-body {
   flex: 1;
   min-height: 0;
@@ -1173,6 +1230,39 @@ body[data-ds-dark-theme] .dss-active-halo {
   overscroll-behavior: contain;
   z-index: 40;
   box-sizing: border-box;
+}
+/* 新建页（hero）：激活格输入栏改回宿主原生 hero 居中布局；非激活格仍隐藏；底部预留与聚焦内边距取消 */
+.dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"] [data-composer-seat] {
+  position: static;
+  left: auto;
+  width: auto;
+  bottom: auto;
+  height: auto;
+  padding-top: 0;
+  padding-bottom: 0;
+  justify-content: flex-start;
+  overflow-y: visible;
+  z-index: auto;
+}
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"] [data-composer-seat] [data-composer-card] {
+  min-height: 0;
+  box-shadow: var(--dss-hero-card-rim), var(--dss-hero-card-shadow);
+}
+/* 新建页（hero）输入栏突出：深色主题给非纯黑底 + 亮描边（否则黑底黑卡看不见），浅色白卡 + 描边阴影；聚焦再加亮边 */
+body[data-ds-dark-theme] .dss-root .dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"] [data-composer-seat] [data-composer-card] {
+  background: #1a1a1f;
+}
+body:not([data-ds-dark-theme]) .dss-root .dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"] [data-composer-seat] [data-composer-card] {
+  background: #ffffff;
+}
+.dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"] [data-composer-seat] [data-composer-card]:focus-within {
+  box-shadow: var(--dss-hero-card-focus-rim), var(--dss-hero-card-shadow);
+}
+.dss-root:has(.dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"]) .dss-space {
+  margin-bottom: 0;
+}
+.dss-pane[data-focused="true"]:has([data-conversation-content][data-content-phase="hero"]) {
+  padding-bottom: 0;
 }
 .dss-root:not([data-takeover="true"]) .dss-pane[data-active="true"] [data-composer-seat] [data-composer-card] {
   min-height: calc(var(--dss-composer-h, 140px) - 48px);
@@ -1514,13 +1604,218 @@ export function SplitToggleButton(props) {
   }, label)
 }
 
+// 原生单会话模式的「返回分屏」按钮（shell.overlay 常驻，仅 native.active 时显示）。
+// 位置可拖动：拖动超过阈值才算拖动（不误触发返回），位置持久化到 localStorage 并按视口夹紧；未拖动时默认右上。
+const RETURN_POS_KEY = 'dsh-session-split.native-return-pos'
+const RETURN_DRAG_THRESHOLD = 4
+
+function readReturnPos() {
+  try {
+    const win = typeof window !== 'undefined' ? window : null
+    const raw = win && win.localStorage ? win.localStorage.getItem(RETURN_POS_KEY) : null
+    if (!raw) return null
+    const pos = JSON.parse(raw)
+    if (!pos || typeof pos !== 'object') return null
+    if (typeof pos.x !== 'number' || typeof pos.y !== 'number' || !isFinite(pos.x) || !isFinite(pos.y)) return null
+    return { x: pos.x, y: pos.y }
+  } catch {
+    return null
+  }
+}
+
+function writeReturnPos(pos) {
+  try {
+    const win = typeof window !== 'undefined' ? window : null
+    if (win && win.localStorage) win.localStorage.setItem(RETURN_POS_KEY, JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y) }))
+  } catch {}
+}
+
+function clampReturnPos(pos, width, height, viewW, viewH) {
+  const maxX = Math.max(0, (viewW || 0) - (width || 0))
+  const maxY = Math.max(0, (viewH || 0) - (height || 0))
+  return {
+    x: Math.min(Math.max(0, pos.x), maxX),
+    y: Math.min(Math.max(0, pos.y), maxY),
+  }
+}
+
+function NativeReturnButtonInner(props) {
+  const { label, exitNative } = props
+  const [pos, setPos] = React.useState(() => readReturnPos())
+  const posRef = React.useRef(pos)
+  posRef.current = pos
+  const btnRef = React.useRef(null)
+  const dragRef = React.useRef(null)
+  const suppressClickUntilRef = React.useRef(0)
+
+  // 窗口缩放时把已保存位置重新夹紧，避免按钮跑到视口外
+  React.useEffect(() => {
+    const clampNow = () => {
+      const el = btnRef.current
+      const cur = posRef.current
+      const win = typeof window !== 'undefined' ? window : null
+      if (!el || !cur || !win) return
+      const rect = el.getBoundingClientRect()
+      const next = clampReturnPos(cur, rect.width, rect.height, win.innerWidth || 0, win.innerHeight || 0)
+      if (next.x !== cur.x || next.y !== cur.y) {
+        setPos(next)
+        writeReturnPos(next)
+      }
+    }
+    clampNow()
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', clampNow)
+      return () => window.removeEventListener('resize', clampNow)
+    }
+    return undefined
+  }, [])
+
+  const onPointerDown = (event) => {
+    if (!event || (typeof event.button === 'number' && event.button !== 0)) return
+    const el = event.currentTarget || btnRef.current
+    if (!el) return
+    suppressClickUntilRef.current = 0
+    const rect = el.getBoundingClientRect()
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    }
+    if (typeof el.setPointerCapture === 'function' && event.pointerId !== undefined) {
+      try { el.setPointerCapture(event.pointerId) } catch {}
+    }
+  }
+
+  const onPointerMove = (event) => {
+    const drag = dragRef.current
+    if (!drag || (event.pointerId !== undefined && event.pointerId !== drag.pointerId)) return
+    const dx = event.clientX - drag.startX
+    const dy = event.clientY - drag.startY
+    if (!drag.moved) {
+      if (Math.abs(dx) < RETURN_DRAG_THRESHOLD && Math.abs(dy) < RETURN_DRAG_THRESHOLD) return
+      drag.moved = true
+      const el = event.currentTarget || btnRef.current
+      if (el && typeof el.setAttribute === 'function') el.setAttribute('data-dragging', 'true')
+    }
+    const win = typeof window !== 'undefined' ? window : null
+    const next = clampReturnPos(
+      { x: drag.left + dx, y: drag.top + dy },
+      drag.width,
+      drag.height,
+      win ? win.innerWidth || 0 : 0,
+      win ? win.innerHeight || 0 : 0,
+    )
+    setPos(next)
+    if (event.cancelable !== false && typeof event.preventDefault === 'function') event.preventDefault()
+  }
+
+  const endDrag = (event) => {
+    const drag = dragRef.current
+    if (!drag || (event && event.pointerId !== undefined && event.pointerId !== drag.pointerId)) return
+    dragRef.current = null
+    const el = btnRef.current
+    if (el && typeof el.removeAttribute === 'function') el.removeAttribute('data-dragging')
+    if (el && typeof el.releasePointerCapture === 'function' && drag.pointerId !== undefined) {
+      try { el.releasePointerCapture(drag.pointerId) } catch {}
+    }
+    if (drag.moved) {
+      // 抑制拖动结束紧随的 click（含 pointer capture 释放后的合成 click），不误触发返回
+      suppressClickUntilRef.current = Date.now() + 400
+      if (posRef.current) writeReturnPos(posRef.current)
+    }
+  }
+
+  const onClick = (event) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0
+      if (event && typeof event.preventDefault === 'function') event.preventDefault()
+      if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+      return
+    }
+    if (typeof exitNative === 'function') exitNative()
+  }
+
+  return dssEl('button', {
+    ref: btnRef,
+    type: 'button',
+    className: 'dss-native-return',
+    style: pos ? { left: pos.x + 'px', top: pos.y + 'px', right: 'auto' } : undefined,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onClick,
+  }, label)
+}
+
+export function NativeReturnButton(props) {
+  const { useNative, exitNative, t } = props || {}
+  const active = typeof useNative === 'function' ? useNative(s => !!(s && s.active === true)) : false
+  if (!active) return null
+  const label = dssLabel(t, 'returnToSplit')
+  return dssEl(NativeReturnButtonInner, { label, exitNative })
+}
+
 // session scope：每个格内渲染宿主 conversation.content（正文 + composer），固定底部布局。
 export function SessionSplitPane(props) {
-  const { renderFactorySlot } = props || {}
-  // 空白/加载/hero 一律固定底部输入布局，避免嵌入的会话把 composer 居中。
-  const phase = 'active'
-  const hero = false
-  return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero })
+  const { renderFactorySlot, sessionId, useSession, useConversation, useSessions, useSplit } = props || {}
+  const ecoMode = typeof useSplit === 'function' ? useSplit(s => s.ecoMode !== false) : true
+  // 仅订阅 hero 判定所需字段（稳定字符串/数字），避免会话流式更新时整棵宿主内容随快照重渲染
+  const sessionKey = typeof useSession === 'function'
+    ? useSession(s => s === undefined || s === null ? ''
+      : [s.blank === true ? '1' : '0', s.awaitingFirstTurn === true ? '1' : '0',
+        s.running === true ? '1' : '0', s.promptAttempted === true ? '1' : '0',
+        s.openState === undefined ? '' : String(s.openState)].join('|'))
+    : ''
+  const convKeys = typeof useConversation === 'function'
+    ? useConversation(c => c === undefined || c === null ? ''
+      : String(c.activeTargets && typeof c.activeTargets.size === 'number' ? c.activeTargets.size : 0))
+    : ''
+  const summaryBlankKey = typeof useSessions === 'function'
+    ? useSessions(list => {
+        if (!list || !list.byId || sessionId === undefined) return ''
+        const row = list.byId[sessionId]
+        if (!row) return ''
+        return row.blank === true ? '1' : '0'
+      })
+    : ''
+  const parts = sessionKey ? sessionKey.split('|') : null
+  const snap = parts && parts.length >= 5
+    ? {
+        blank: parts[0] === '1',
+        awaitingFirstTurn: parts[1] === '1',
+        running: parts[2] === '1',
+        promptAttempted: parts[3] === '1',
+        openState: parts[4] === '' ? undefined : parts[4],
+      }
+    : undefined
+  const conv = convKeys === '' ? undefined : { activeTargets: { size: Number(convKeys) } }
+  const summaryBlank = summaryBlankKey === '' ? undefined : summaryBlankKey === '1'
+  const hp = paneHeroPhase(snap, conv, summaryBlank)
+  const hero = hp.hero
+  const phase = hp.phase
+  // hero→普通切换的过渡：Eco 开＝瞬时；Eco 关＝220ms 淡入上移
+  const prevHeroRef = React.useRef(hero)
+  const [settle, setSettle] = React.useState(false)
+  React.useEffect(() => {
+    const prev = prevHeroRef.current
+    prevHeroRef.current = hero
+    if (prev && !hero && !ecoMode) {
+      setSettle(true)
+      const timer = setTimeout(() => setSettle(false), 220)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [hero, ecoMode])
+  return dssEl('div', {
+    className: 'dss-content-wrap' + (settle ? ' dss-hero-settle' : ''),
+    'data-pane-phase': phase,
+  }, renderFactorySlot('conversation.content', { variant: hero ? 'main' : 'embedded', phase, hero }))
 }
 
 // 窗格会话内容子树：模块级 memo 边界，根组件重渲染时若 sessionRef/SessionProvider/renderSlot
@@ -1547,6 +1842,8 @@ export function SessionSplitRoot(props) {
     closeCell,
     setCellSession,
     createSessionInWorkspace,
+    startNewSession,
+    enterNative,
     renameSession,
     activateCell,
     resetLayout,
@@ -1564,12 +1861,51 @@ export function SessionSplitRoot(props) {
     dismissStarGuide,
     setEcoMode,
     renderSlot,
+    renderFactorySlot,
     SessionProvider,
     useSessions,
     useWorkspaces,
     useSessionStatus,
     t,
   } = props
+
+  // 返回分屏/首屏渐进挂载：先画网格与标题栏，下一帧挂激活格会话内容，其余窗格空闲帧再挂（避免整屏卡顿）
+  const [hydrated, setHydrated] = React.useState(false)
+  const [hydratedAll, setHydratedAll] = React.useState(false)
+  React.useEffect(() => {
+    let cancelled = false
+    const win = typeof window !== 'undefined' ? window : null
+    let h1 = null
+    let h2 = null
+    if (win && typeof win.requestAnimationFrame === 'function') {
+      const id = win.requestAnimationFrame(() => { if (!cancelled) setHydrated(true) })
+      h1 = () => { try { win.cancelAnimationFrame(id) } catch {} }
+    } else {
+      const id = setTimeout(() => { if (!cancelled) setHydrated(true) }, 0)
+      h1 = () => { try { clearTimeout(id) } catch {} }
+    }
+    if (win && typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(() => { if (!cancelled) setHydratedAll(true) }, { timeout: 120 })
+      h2 = () => { try { win.cancelIdleCallback(id) } catch {} }
+    } else if (win && typeof win.requestAnimationFrame === 'function') {
+      let inner = null
+      const id = win.requestAnimationFrame(() => {
+        inner = win.requestAnimationFrame(() => { if (!cancelled) setHydratedAll(true) })
+      })
+      h2 = () => {
+        try { win.cancelAnimationFrame(id) } catch {}
+        if (inner !== null) { try { win.cancelAnimationFrame(inner) } catch {} }
+      }
+    } else {
+      const id = setTimeout(() => { if (!cancelled) setHydratedAll(true) }, 0)
+      h2 = () => { try { clearTimeout(id) } catch {} }
+    }
+    return () => {
+      cancelled = true
+      try { h1 && h1() } catch {}
+      try { h2 && h2() } catch {}
+    }
+  }, [])
 
   const verticalState = useSplit(s => s.vertical)
   const columnsState = useSplit(s => s.columns)
@@ -1759,7 +2095,6 @@ export function SessionSplitRoot(props) {
   const [menuHelpOpen, setMenuHelpOpen] = React.useState(false)
   React.useEffect(() => { if (!menuOpen) setMenuHelpOpen(false) }, [menuOpen])
   const [picker, setPicker] = React.useState(null)
-  const [wsPicker, setWsPicker] = React.useState(null)
   const [renameTarget, setRenameTarget] = React.useState(null)
   const [renameValue, setRenameValue] = React.useState('')
   const [focusPane, setFocusPane] = React.useState(null)
@@ -1807,9 +2142,8 @@ export function SessionSplitRoot(props) {
     if (restore) restorePickerFocus()
   }
   const closePicker = () => {
-    const hadPopup = !!(picker || wsPicker || renameTarget)
+    const hadPopup = !!(picker || renameTarget)
     setPicker(null)
-    setWsPicker(null)
     closeRename()
     setPickerQuery('')
     setPickerActive(-1)
@@ -1932,7 +2266,7 @@ export function SessionSplitRoot(props) {
     closePicker()
   }
   const requestExitFocus = () => {
-    if (menuOpen || picker || wsPicker || renameTarget) return
+    if (menuOpen || picker || renameTarget) return
     exitFocus()
   }
 
@@ -2185,7 +2519,7 @@ export function SessionSplitRoot(props) {
   }, [renameTarget])
 
   React.useEffect(() => {
-    if (!menuOpen && !picker && !wsPicker && !renameTarget) return undefined
+    if (!menuOpen && !picker && !renameTarget) return undefined
     const win = typeof window !== 'undefined' ? window : null
     if (!win || typeof win.addEventListener !== 'function') return undefined
     const popupSelector = '.dss-menu, .dss-split-button, .dss-picker, .dss-picker-btn, .dss-rename'
@@ -2217,7 +2551,7 @@ export function SessionSplitRoot(props) {
       try { win.removeEventListener('pointerdown', onPointerDown) } catch {}
       try { win.removeEventListener('keydown', onKeyDown) } catch {}
     }
-  }, [menuOpen, picker, wsPicker, renameTarget])
+  }, [menuOpen, picker, renameTarget])
 
   React.useEffect(() => {
     if (!focusPane || focusPane.phase === 'closing') return undefined
@@ -2227,7 +2561,7 @@ export function SessionSplitRoot(props) {
       if (!event) return
       if (event.isComposing || event.keyCode === 229) return
       if (event.key !== 'Escape') return
-      if (menuOpen || picker || wsPicker || renameTarget) return
+      if (menuOpen || picker || renameTarget) return
       if (isHostOverlayOpen()) return
       if (typeof event.preventDefault === 'function') event.preventDefault()
       exitFocus()
@@ -2236,7 +2570,7 @@ export function SessionSplitRoot(props) {
     return () => {
       try { win.removeEventListener('keydown', onKeyDown, true) } catch {}
     }
-  }, [focusPane, menuOpen, picker, wsPicker, renameTarget])
+  }, [focusPane, menuOpen, picker, renameTarget])
 
   React.useEffect(() => {
     const doc = typeof document !== 'undefined' ? document : null
@@ -2810,11 +3144,10 @@ export function SessionSplitRoot(props) {
       setPickerQuery('')
       setPickerActive(-1)
     }
-    if (wsPicker && !cellOk(wsPicker)) setWsPicker(null)
     if (renameTarget && (!cellOk(renameTarget) || (columnsState[renameTarget.col].sessions[renameTarget.row] ?? null) !== renameTarget.sid)) {
       setRenameTarget(null)
     }
-  }, [columnsState, focusPane, picker, wsPicker, renameTarget])
+  }, [columnsState, focusPane, picker, renameTarget])
 
   function beginDrag(e, spec) {
     if (dragCleanupRef.current) return
@@ -3209,25 +3542,9 @@ export function SessionSplitRoot(props) {
     if (found < 0) found = rows.findIndex(item => item.kind === 'session')
     if (found < 0) found = rows.findIndex(item => item.kind === 'clear')
     closeRename()
-    setWsPicker(null)
     setPicker({ col, row })
     setPickerQuery('')
     setPickerActive(found)
-  }
-
-  const toggleWorkspacePicker = (col, row) => {
-    setMenuOpen(false)
-    const same = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
-    if (same) {
-      closePicker()
-      return
-    }
-    rememberTrigger()
-    closeRename()
-    setPicker(null)
-    setPickerQuery('')
-    setPickerActive(-1)
-    setWsPicker({ col, row })
   }
 
   const openRename = (col, row, sid) => {
@@ -3235,7 +3552,6 @@ export function SessionSplitRoot(props) {
     setMenuOpen(false)
     rememberTrigger()
     setPicker(null)
-    setWsPicker(null)
     setPickerQuery('')
     setPickerActive(-1)
     const info = byId[sid]
@@ -3351,7 +3667,7 @@ export function SessionSplitRoot(props) {
           'aria-label': dssLabel(t, 'newSession'),
           onClick: (event) => {
             if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-            toggleWorkspacePicker(col, row)
+            if (typeof startNewSession === 'function') startNewSession()
           },
         }, dssEl('svg', {
           key: 'plus-icon',
@@ -3499,46 +3815,6 @@ export function SessionSplitRoot(props) {
     }, items)
   }
 
-  const renderWorkspacePicker = (col, row) => {
-    const workspaceOptions = availableWorkspaceOptions(workspaceItems)
-    const listChildren = workspaceOptions.map((item, index) => {
-      const label = dssLabel(t, 'newSession') + ': ' + item.label
-      return dssEl('button', {
-        key: 'ws-pick-' + item.id,
-        type: 'button',
-        role: 'option',
-        className: 'dss-picker-item dss-picker-workspace',
-        title: label,
-        'aria-label': label,
-        onClick: () => {
-          if (typeof createSessionInWorkspace === 'function') createSessionInWorkspace(col, row, item.id)
-          closePicker()
-        },
-      }, [
-        dssEl('span', { key: 'label', className: 'dss-picker-label' }, item.label),
-        dssEl('span', { key: 'plus', className: 'dss-picker-plus', 'aria-hidden': 'true' }, '+'),
-      ])
-    })
-    const listbox = dssEl('div', {
-      key: 'ws-list',
-      role: 'listbox',
-      className: 'dss-picker-list',
-      'aria-label': dssLabel(t, 'newSession'),
-    }, listChildren)
-    const children = [
-      dssEl('div', { key: 'ws-title', className: 'dss-picker-title' }, dssLabel(t, 'newSession')),
-    ]
-    if (workspaceOptions.length === 0) {
-      children.push(dssEl('div', { key: 'ws-empty', className: 'dss-picker-empty' }, dssLabel(t, 'noWorkspaces')))
-    }
-    children.push(listbox)
-    return dssEl('div', {
-      className: 'dss-picker dss-ws-picker',
-      'data-workspace-picker': 'true',
-      'aria-label': dssLabel(t, 'newSession'),
-    }, children)
-  }
-
   const renderPane = (col, row, sid, heightPct) => {
     const isActive = activeCol === col && activeRow === row
     const info = sid ? byId[sid] : null
@@ -3553,8 +3829,7 @@ export function SessionSplitRoot(props) {
       ? '!'
       : (statusKind === 'running' ? '●' : (statusKind === 'done' ? '✓' : null))
     const statusLabel = statusKind ? dssLabel(t, statusKind) : null
-    const emptyPaneText = dssLabel(t, 'emptyPane').replace(/\{v\}/g, 'V').replace(/\{plus\}/g, '+')
-    const title = sid ? sessionDisplayTitle(info, workspaceItems, dssLabel(t, 'newSession'), sid) : emptyPaneText
+    const title = sid ? sessionDisplayTitle(info, workspaceItems, dssLabel(t, 'newSession'), sid) : dssLabel(t, 'newSession')
     const focused = !!(focusPane && focusPane.col === col && focusPane.row === row)
     // 聚焦全屏就位（to/steady）后，非聚焦窗格内容卸载：不再渲染其会话/历史，配合 controller 释放引用；
     // 后台标签释放（hidden ≥60s）时，非激活且非 running/pending 的窗格内容同样卸载
@@ -3562,11 +3837,10 @@ export function SessionSplitRoot(props) {
       !!(backgroundReleased && !isActive && !(pending || running)))
     const focusLabel = dssLabel(t, focused ? 'exitFocus' : 'focusPane')
     const pickerOpen = !!(picker && picker.col === col && picker.row === row)
-    const wsPickerOpen = !!(wsPicker && wsPicker.col === col && wsPicker.row === row)
     const hist = paneHistRef.current.get(col + ':' + row) || { back: [], forward: [] }
     const histBlocked = histBlockedRef.current.get(col + ':' + row) || { back: new Set(), forward: new Set() }
     const headerChildren = [
-      dssEl('button', {
+      ...(sid ? [dssEl('button', {
         key: 'focus-btn',
         type: 'button',
         className: 'dss-picker-btn dss-focus-btn',
@@ -3574,8 +3848,9 @@ export function SessionSplitRoot(props) {
         title: focusLabel,
         onClick: (event) => {
           if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-          if (focused && focusPane && focusPane.phase !== 'closing') exitFocus()
-          else enterFocus(col, row)
+          if (!sid) return
+          if (typeof activateCell === 'function') activateCell(col, row)
+          if (typeof enterNative === 'function') enterNative('focus', sid)
         },
       }, dssEl('svg', {
         key: 'focus-icon',
@@ -3595,7 +3870,7 @@ export function SessionSplitRoot(props) {
           strokeLinecap: 'round',
           strokeLinejoin: 'round',
         }),
-      ])),
+      ]))] : []),
       dssEl('button', {
         key: 'picker-btn',
         type: 'button',
@@ -3619,15 +3894,16 @@ export function SessionSplitRoot(props) {
       }, [
         dssEl('path', { key: 'chev', d: 'M6 9l6 6 6-6', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
       ])),
-      dssEl('button', {
+      ...(sid ? [dssEl('button', {
         key: 'picker-add-btn',
         type: 'button',
         className: 'dss-picker-btn dss-picker-add-btn',
-        'aria-haspopup': 'listbox',
-        'aria-expanded': wsPickerOpen ? 'true' : 'false',
         'aria-label': dssLabel(t, 'newSession'),
         title: dssLabel(t, 'newSession'),
-        onClick: () => toggleWorkspacePicker(col, row),
+        onClick: (event) => {
+          if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+          if (typeof startNewSession === 'function') startNewSession()
+        },
       }, dssEl('svg', {
         key: 'add-icon',
         className: 'dss-picker-icon',
@@ -3638,7 +3914,7 @@ export function SessionSplitRoot(props) {
         focusable: 'false',
       }, [
         dssEl('path', { key: 'plus', d: 'M12 5v14M5 12h14', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
-      ])),
+      ]))] : []),
       ...(statusKind ? [dssEl('span', {
         key: 'status',
         className: 'dss-status',
@@ -3752,7 +4028,6 @@ export function SessionSplitRoot(props) {
             setPicker(null)
             setPickerQuery('')
             setPickerActive(-1)
-            setWsPicker(null)
             setRenameTarget(null)
             if (typeof closeCell === 'function') closeCell(col, row)
           },
@@ -3778,29 +4053,38 @@ export function SessionSplitRoot(props) {
     const isRightTop = col === columnsState.length - 1 && row === 0
     const header = dssEl('div', { key: 'header', className: 'dss-pane-header' + (isRightTop ? ' dss-pane-header-edge' : ''), 'data-status': statusKind || undefined }, headerChildren)
     const pickerNode = pickerOpen ? renderPicker(col, row, sid) : null
-    const wsPickerNode = wsPickerOpen ? renderWorkspacePicker(col, row) : null
     const renameOpen = !!(renameTarget && renameTarget.col === col && renameTarget.row === row && renameTarget.sid === sid)
     const renameNode = renameOpen ? renderRenamePopover(col, row) : null
     const haloNode = isActive && !singlePane
       ? dssEl('div', { key: 'halo', className: 'dss-active-halo', 'aria-hidden': 'true' })
       : null
+    const ref = sid ? refs.get(sid) : undefined
     const bodyChildren = []
     if (hidePaneContent) {
       bodyChildren.push(dssEl('div', { key: 'suspended', className: 'dss-content-suspended', 'aria-hidden': 'true' }))
     } else if (sid) {
-      const ref = refs.get(sid)
       if (ref) {
-        bodyChildren.push(dssEl(MemoPaneConversation, {
-          key: 'conv',
-          sessionRef: ref,
-          SessionProvider,
-          renderSlot,
-        }))
+        const canMount = hydrated && (isActive || hydratedAll)
+        if (canMount) {
+          bodyChildren.push(dssEl(MemoPaneConversation, {
+            key: 'conv',
+            sessionRef: ref,
+            SessionProvider,
+            renderSlot,
+          }))
+        } else {
+          bodyChildren.push(dssEl('div', { key: 'pending', className: 'dss-content-suspended dss-content-loading', 'aria-hidden': 'true' }))
+        }
       } else {
         bodyChildren.push(dssEl('div', { key: 'waiting', className: 'dss-empty' }, dssEl('span', { key: 'hint', className: 'dss-empty-hint' }, renderEmptyHint(col, row))))
       }
     } else {
-      bodyChildren.push(dssEl('div', { key: 'empty', className: 'dss-empty' }, dssEl('span', { key: 'hint', className: 'dss-empty-hint' }, renderEmptyHint(col, row))))
+      // 空窗格 = 宿主原生「无会话新建页」（真正无会话上下文：SessionProvider 的 empty 分支）
+      bodyChildren.push(dssEl('div', { key: 'empty', className: 'dss-hero-host' }, dssEl(SessionProvider, {
+        key: 'hero-empty-prov',
+        session: undefined,
+        empty: () => renderFactorySlot('conversation.content', { variant: 'main', phase: 'hero', hero: true }),
+      })))
     }
     const body = dssEl('div', { key: 'body', className: 'dss-pane-body' }, bodyChildren)
     const focusRect = focused ? fixedRelativeRect(focusPane.rect) : null
@@ -3858,17 +4142,14 @@ export function SessionSplitRoot(props) {
       },
       onDoubleClick: (event) => {
         if (!event || isFocusDblClickIgnored(event.target)) return
-        if (focused) {
-          if (focusPane && focusPane.phase !== 'closing') exitFocus()
-          return
-        }
         let target = event.target
         if (target && typeof target.closest !== 'function') target = target.parentElement
-        if (isActive && target && typeof target.closest === 'function' && target.closest('.dss-pane-header')) {
-          enterFocus(col, row)
-        }
+        const inHeader = !!(target && typeof target.closest === 'function' && target.closest('.dss-pane-header'))
+        // 标题栏双击只用于聚焦切换，不触发浏览器默认的选字
+        if (inHeader && typeof event.preventDefault === 'function') event.preventDefault()
+        if (isActive && inHeader && sid && typeof enterNative === 'function') enterNative('focus', sid)
       },
-    }, header, pickerNode, wsPickerNode, renameNode, haloNode, body)
+    }, header, pickerNode, renameNode, haloNode, body)
   }
 
   const widths = columnWidths(vertical)

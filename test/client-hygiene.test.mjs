@@ -92,7 +92,7 @@ test('src/client.mjs 用 NOOP_DISPOSE 兜底非函数 disposer（静态断言）
     '须定义 NOOP_DISPOSE 空函数',
   )
   const fallbacks = src.match(/typeof\s+\w+\s*===\s*'function'\s*\?\s*\w+\s*:\s*NOOP_DISPOSE/g) || []
-  assert.equal(fallbacks.length, 3, 'main/pane/toggle 三处 disposer 均须回退到 NOOP_DISPOSE')
+  assert.equal(fallbacks.length, 4, 'main/pane/toggle/native-return 四处 disposer 均须回退到 NOOP_DISPOSE')
   assert.doesNotMatch(
     src,
     /Disposer\s*=\s*typeof\s+\w+\s*===\s*'function'\s*\?\s*\w+\s*:\s*null/,

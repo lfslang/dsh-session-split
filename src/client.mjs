@@ -3,7 +3,7 @@
 import { NARROW_QUERY } from './core.mjs'
 import { createController } from './controller.mjs'
 import { LOCALES } from './locales.mjs'
-import { UI_CSS, SessionSplitRootSafe, SessionSplitPane, SplitToggleButton } from './ui.mjs'
+import { UI_CSS, SessionSplitRootSafe, SessionSplitPane, SplitToggleButton, NativeReturnButton } from './ui.mjs'
 
 const inject = ['slots', 'sessions', 'uiWorkspace', 'workspaces', 'locale']
 // 宿主 slots.inject 返回非函数时的占位 disposer：保持 !== null 守卫始终成立，避免重复注册。
@@ -63,6 +63,9 @@ function apply(ctx) {
   let mainDisposer = null
   let paneDisposer = null
   let toggleDisposer = null
+  let nativeReturnDisposer = null
+  let offNative = null
+  let offStore = null
 
   function unmountSlots() {
     const disposers = [mainDisposer, paneDisposer]
@@ -123,6 +126,7 @@ function apply(ctx) {
       const paneDispose = ctx.slots.inject('session-split.pane', () => ctx.slots.register({
         name: 'session-split.pane',
         locale: 'session-split',
+        inject: () => ({ hooks: { split: controller.store } }),
       }, SessionSplitPane))
       paneDisposer = typeof paneDispose === 'function' ? paneDispose : NOOP_DISPOSE
     } catch (error) {
@@ -131,13 +135,51 @@ function apply(ctx) {
     }
   }
 
+  // 分屏主槽位是否挂载：enabled 且非原生单会话模式（方案 C：聚焦/单窗格时临时卸载，显示宿主原生界面）
+  function syncMounts() {
+    if (!controller) return
+    const enabled = controller.store.getSnapshot().enabled === true
+    const nativeActive = controller.native.getSnapshot().active === true
+    if (enabled && !nativeActive) mountSlots()
+    else unmountSlots()
+  }
+
   function onSlotChange(enabled) {
-    if (enabled) {
-      if (controller) mountSlots()
-      else pendingMount = true
-    } else {
+    if (!enabled) {
       pendingMount = false
       unmountSlots()
+      return
+    }
+    if (!controller) {
+      pendingMount = true
+      return
+    }
+    syncMounts()
+  }
+
+  // 原生单会话模式的「返回分屏」浮层按钮（shell.overlay，常驻注册，仅 native.active 时显示）
+  function unmountNativeReturn() {
+    const dispose = nativeReturnDisposer
+    nativeReturnDisposer = null
+    if (typeof dispose !== 'function') return
+    try { dispose() } catch {}
+  }
+
+  function mountNativeReturn() {
+    if (!controller || nativeReturnDisposer !== null) return
+    try {
+      const dispose = ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'session-split-native-return',
+        locale: 'session-split',
+        inject: () => ({
+          hooks: { split: controller.store, native: controller.native },
+          exitNative: controller.actions.exitNative,
+        }),
+      }, NativeReturnButton))
+      nativeReturnDisposer = typeof dispose === 'function' ? dispose : NOOP_DISPOSE
+    } catch (error) {
+      warn('session-split: native-return slot registration failed', error)
     }
   }
 
@@ -206,10 +248,13 @@ function apply(ctx) {
       const c = createController(deps)
       controller = c
       mountToggle()
+      mountNativeReturn()
       if (pendingMount) {
         pendingMount = false
         mountSlots()
       }
+      offStore = c.store.subscribe(() => { try { syncMounts() } catch {} })
+      offNative = c.native.subscribe(() => { try { syncMounts() } catch {} })
       c.start()
       const flushOnUnload = () => {
         try { c.flushPersist() } catch {}
@@ -228,8 +273,13 @@ function apply(ctx) {
             win.removeEventListener('beforeunload', flushOnUnload)
           } catch {}
         }
+        try { if (typeof offStore === 'function') offStore() } catch {}
+        offStore = null
+        try { if (typeof offNative === 'function') offNative() } catch {}
+        offNative = null
         try { c.dispose() } catch {}
         if (controller === c) controller = null
+        unmountNativeReturn()
         unmountToggle()
         unmountSlots()
       }
@@ -238,6 +288,7 @@ function apply(ctx) {
     try { controller?.dispose?.() } catch {}
     controller = null
     warn('session-split: controller install failed', error)
+    unmountNativeReturn()
     unmountToggle()
     unmountSlots()
   }

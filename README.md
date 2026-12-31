@@ -2,7 +2,7 @@
 
 [中文](README.zh.md) | English | [Newbie guide (中文)](GUIDE.zh.md) | [Version history](VERSION_LOG.md)
 
-![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-302%20passed-brightgreen)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg) ![DSH](https://img.shields.io/badge/DSH-0.2.2--rc.5-4176e6) ![tests](https://img.shields.io/badge/tests-317%20passed-brightgreen)
 
 **Attention management and task monitoring for multi-session DeepSeek Harness work**: view several sessions side by side with one shared composer, and use two gray-base palettes (gray/white or gray/black), whole-pane floating, white frames and an adjustable halo to keep both the **active focus** and **background task status** in peripheral vision.
 
@@ -28,10 +28,11 @@ Tabs and windows only solve “open multiple sessions”; they do not solve “w
 - **White frame, no blue frame lines**: the active pane uses a white frame (1px inner outline on non-Card styles; a 3px rounded white frame on Card that starts above the title and wraps the whole pane including the title). The blue frame line is gone, together with any frame rotation/flow/color-changing animation.
 - **Adjustable Active-pane alert**: in the split menu, under the “Active-pane alert” title is a single row with a **Static** slider (0–100, default 50, min→max halo) and a **Dynamic** checkmark box on the right (checked by default). When Dynamic is checked, the static slider is disabled/ignored and the halo pulses outward with `2.2s ease-in-out`; when unchecked, the static halo follows the slider (50 = mid-state `0 0 18px 6px rgba(...,0.8)`, 0 = no halo, 100 = `0 0 36px 12px`). Default halo is black in light theme and white in dark theme; status changes it to running yellow / waiting red / done green.
 - **Status monitoring in peripheral vision**: the whole title bar becomes solid color + brightness pulse — running yellow, waiting red (highest priority), unread-done green; inverted capsules show `! Waiting` / `● Running` / `✓ Done`. Title-bar and capsule blinking share the same `2.2s ease-in-out` cadence as the halo expansion.
-- **Focus mode enlarges the current pane**: every pane has a four-corner enlarge button at the far left of its header; clicking it or double-clicking the active pane's title bar animates the pane to the center of the browser viewport with a 30px gap on all four sides (bottom edge 30px above the visible bottom), keeping the active pane's dynamic/static halo, status colors and white frame while a placeholder preserves the original layout; the composer moves in the same frame/easing and switches to an enhanced float shadow that reverts on exit; host model/permission/slash popovers remain usable in focus. Exit via Esc, the 30px outer blank band, blank area around the composer, double-clicking the focused pane, or the shrink button; the pane animates back to the original size/position.
-- **Clear V / + / pencil roles**: V lists session titles only (filters archived, subagent and blank sessions) with search and Time / Name / Workspace sorting; `+` lists workspace names only and creates/reuses a blank session in the current pane; the pencil button opens a rename popover for the current session.
+- **Native single-session page (focus / single pane)**: clicking the enlarge button at the far left of a pane header or double-clicking the active pane's title bar temporarily switches to the **host native single-session page** (native header with Chat/Trajectory, session menu, right-panel entry and native composer); it also enters automatically when only one pane remains and it has a session (closing/merging to one pane, restoring a single pane on startup, or selecting a session into a single empty pane). A floating **Back to split** button returns to the split layout: fixed running-yellow breathing glow, draggable (4px threshold, drag does not trigger return), persisted and viewport-clamped position; returning uses progressive hydration to avoid lag.
+- **Empty pane / blank session = host native new-session hero**: an empty pane renders the native no-session hero (workspace chooser, agent mode chips, centered composer) with the title "New Session"; blank sessions show the same hero and flip back to a normal conversation with the shared bottom band after the first message. The hero composer card has visible surface, outline and shadow in both light/dark themes, brightening on focus.
+- **Clear V / + / pencil roles**: V lists session titles only (filters archived, subagent and blank sessions) with search and Time / Name / Workspace sorting; `+` directly creates/reuses a blank session in the current pane (no workspace list popup); the pencil button opens a rename popover; double-clicking a pane title no longer selects text.
 - **History navigation and close pane**: at the far right of the header are the Previous/Next session history arrows (12 steps per pane, skipping and notifying when a target is open in another pane) and an `×` close-pane button to their right. Closing a single-pane column removes the column and redistributes width to the remaining columns proportionally to their current widths; closing a row in a multi-row column redistributes that column's remaining row heights proportionally. At least one pane is always kept (the close button is disabled for a single pane); closed sessions stay in the left session list. The three-button group keeps a 5px extra gap from the top-right floating Split button (`.dss-hist-nav` right margin 10px).
-- **Empty panes are self-explanatory**: an empty pane shows “No session (click V to choose or + to create a new session)”, where V and + are inline clickable buttons.
+- **Empty panes are self-explanatory**: an empty pane shows the host native new-session hero (see above) and keeps the V button to pick an existing session.
 - **No duplicate session opens**: clicking a sidebar session opens it in the active pane, or activates its existing pane if already open. While split view is enabled the multi-tab plugin is temporarily disabled and restored on close/unload.
 - **Tunable and remembered**: 5 title styles (Left bar / Underline / Card / Pill / Minimal), global composer height (96–420px), alert settings (`haloLevel` static strength + `strongFocus` Dynamic), and picker sort preference all persist.
 - **Takeover panels keep full height**: question/approval/plan-review panels keep native full height and dock according to position, without squeezing the grid.
@@ -58,7 +59,7 @@ The active pane and composer share the same surface (pure white in light / pure 
 
 ![Annotated header buttons](docs/images/header-buttons-en.png)
 
-Left to right: enlarge/shrink focus button, V session picker, + workspace picker, status capsule, session title; the **pencil rename button sits right after the session title**, moving with the title length and stopping at most just before the history arrows; long titles or narrowed panes keep the title visible and truncate it with an ellipsis (never hidden); the pencil sits right after the title text. At the far right are the Previous/Next session history arrows and the `×` close-pane button (a three-button group that keeps clear of the top-right floating Split button). Shared 17×17 3D style; when focused, the enlarge button switches to inward shrink corners and the label "Shrink pane".
+Left to right: enlarge button (opens the host native single-session page), V session picker, `+` new-session button, status capsule, session title; the **pencil rename button sits right after the session title**, moving with the title length and stopping at most just before the history arrows; long titles or narrowed panes keep the title visible and truncate it with an ellipsis (never hidden); the pencil sits right after the title text. At the far right are the Previous/Next session history arrows and the `×` close-pane button (a three-button group that keeps clear of the top-right floating Split button). Shared 17×17 3D style; empty panes hide the enlarge and `+` buttons.
 
 ### Session picker (V)
 
@@ -66,11 +67,11 @@ Left to right: enlarge/shrink focus button, V session picker, + workspace picker
 
 V lists real session titles only: archived / subagent / `blank` sessions are filtered; search, Time/Name/Workspace sort; current pane `✓`, other panes show "In another pane", Clear this pane at the bottom.
 
-### Workspace picker (+)
+### New session (+)
 
 ![Annotated workspace picker](docs/images/workspace-picker-en.png)
 
-+ lists workspace names only; clicking creates or reuses a blank session in the current pane; no session rows. Blank sessions never appear in V, avoiding workspace names posing as sessions.
+`+` directly calls host `uiWorkspace.startSession()` to create or reuse a blank session in the current/nearest workspace and switch to it (no workspace-list popup). Blank sessions show the native hero and never appear in V, avoiding workspace names posing as sessions.
 
 ### Rename (pencil)
 
@@ -78,11 +79,11 @@ V lists real session titles only: archived / subagent / `blank` sessions are fil
 
 Shown beside + when the pane has a session; the popover prefills and selects the current title; Enter/Save commits, Esc/Cancel closes; host `session.rename` persists.
 
-### Empty-pane hint
+### Empty pane and blank session: native new-session hero
 
-![Annotated empty-pane hint](docs/images/empty-pane-en.png)
+![Annotated new-session composer](docs/images/hero-new-zh.png)
 
-Hint "No session (click V to choose or + to create a new session)"; V and + are inline clickable buttons opening the session picker and workspace list.
+An empty pane no longer shows a custom hint; it renders the host native no-session hero: workspace chooser, agent mode chips (Standard/PTC/Minimal/Creator), host centered composer; the title reads "New Session", and only the V button remains (no enlarge/`+`). Choosing a workspace makes the host create/reuse a blank session in that pane; blank sessions show the same hero and switch to a normal conversation plus the shared bottom band after the first message. The hero composer card has a visible surface, outline and shadow (dark `#1a1a1f` / light white) and a stronger outline on focus (light screenshot above).
 
 ### Task status: running / waiting / done
 
@@ -123,27 +124,22 @@ The floating Split button opens: Close split / Reset layout / Title style / Inpu
 
 ![Annotated shared composer](docs/images/composer-en.png)
 
-Only the active pane shows the host-native composer; card and task/goal/queue docks share the surface (white in light / black in dark) and whole-card floating shadow; dynamic headroom grows upward and shrinks panes above. Composer seat uses `overflow-y: visible`; the stats/activity row below the input sits above the card shadow (`z-index: 1`) with input-text color, in normal and focus modes.
+Only the active pane shows the host-native composer; card and task/goal/queue docks share the surface (white in light / black in dark) and whole-card floating shadow; dynamic headroom grows upward and shrinks panes above. Composer seat uses `overflow-y: visible`; the stats/activity row below the input sits above the card shadow (`z-index: 1`) with input-text color. When the active pane is the new-session hero, the composer returns to the host centered layout and the bottom shared band is hidden for that pane; the hero card is made visible with dedicated surface/outline/shadow (above).
 
-### Focus mode: centered enlargement with 30px gaps
+### Native single-session page and the Back-to-split button
 
-![Annotated focus mode](docs/images/focus-mode-en.png)
+![Native single-session page](docs/images/native-focus-zh.png)
 
-- Enter via the header enlarge button or by double-clicking the active title bar; target rect relative to the **browser viewport**: 30px left/top/right, bottom edge 30px above the visible bottom; pane is `position: fixed; z-index: 2000` with a placeholder preserving the original slot;
-- Pane bounds and composer both use `280ms cubic-bezier(0.2, 0.8, 0.2, 1)`; composer uses the final focus band in `to/steady`, keeps the root band in `from`, and switches back in the same frame at `closing`, so both start/arrive together;
-- Preserves active halo/status colors/white frame; focused input card switches to `--dss-focus-float-rim/shadow` (enhanced float shadow) with a 280ms `box-shadow` transition, reverting on exit;
-- Host portals (`menu/listbox/dialog/alertdialog/tooltip`) are raised to `z-index: 3000` in focus; model, permission/access, slash commands/@ mentions, stats dialogs and tooltips open and click normally; Esc uses capture phase and closes an open popup first without exiting focus.
+- **Entry**: the header enlarge button (activates the pane first) or double-clicking the active pane title bar temporarily unmounts the split slots and hands over to the host native single-session page (native header with Chat/Trajectory, session menu, right-panel entry, native composer).
+- **Automatic single pane**: when only one pane remains and it has a session, the native page opens automatically (closing/merging to one pane, restoring a single pane on startup, selecting a session into a single empty pane). Explicitly enabling split view from off with a single pane stays in the split UI first; after returning once, staying at one pane does not re-enter until the layout has more than one pane again.
+- **Back to split button**: a `shell.overlay` floating button (default top-right 56px/16px) with the fixed running-yellow `#ffd400` breathing glow (2.2s ease-in-out, independent of session status; disabled under `prefers-reduced-motion`). **Draggable**: 4px threshold; the click right after a drag is suppressed; position stored in `dsh-session-split.native-return-pos`, clamped to the viewport/button size and re-clamped on window resize. Clicking returns to the split UI and original layout without changing `enabled`.
+- **Return performance**: progressive hydration — the grid/headers render on the first frame with loading placeholders, the active pane content is mounted on the next frame, and the other panes follow on idle (`requestIdleCallback`, else two rAFs/timeout 120ms); measured root appearance 407ms→37ms with two long sessions.
+- In native single-session mode the split root component is not mounted (no plugin headers/menu/dividers); the old focus overlay (viewport-centered enlargement, shrink button, Esc/backdrop exit) is superseded.
 
-### Focus mode: exit methods & shrink button
+![Back to split button](docs/images/return-button-zh.png)
 
-![Annotated focus exit](docs/images/focus-exit-en.png)
-
-- Exit via Esc (popup first, then Esc again), 30px outer blank band, blank area around the composer, double-clicking the focused pane (avoiding input card/editable/buttons/popovers/docks), or the shrink button;
-- The button switches to inward shrink corners with "Shrink pane"; pane animates back to the original rect in 280ms;
-- Focus is temporary UI state (not persisted); sidebar, other panes, dividers and split toolbar/menu stay behind the 30px band/backdrop (exit focus first).
-- **Focus-mode memory reclamation**: once focus settles, non-focused pane content is unmounted and only the focused cell's session reference is kept (other sessions' `sessions.retain` references are released; DSH tears down a session's local scope/history when its last reference is released, lowering per-tab session-history memory). Exiting focus re-retains and restores other panes (brief reload/history restore; scroll position may reset). Note: non-focused multi-pane split still retains/renders all open sessions simultaneously (required by the feature).
-- **Background-tab release**: after the page stays hidden (tab switch/minimized) for **60 seconds**, non-active panes whose session is not running/pending have their content unmounted and their session reference released (the active pane and running/pending sessions are kept so background alerts are not lost); returning to the page (or switching back within 60s) restores all references and rendering. Safari throttles background timers, so the release may occur later than 60s.
-- **Eco mode**: a split-menu toggle (default on) that gates focus/background release; turn it off to keep all session references and pane content (zero reload on return). Every menu item has a hover/focus tooltip, and the "?" button opens a short guide covering all menu features.
+- **Background-tab release**: after the page stays hidden (tab switch/minimized) for **60 seconds**, non-active panes whose session is not running/pending have their content unmounted and their session reference released (the active pane and running/pending sessions are kept so background alerts are not lost); returning to the page (or switching back within 60s) restores all references and rendering. Safari throttles background timers, so the release may occur later than 60s. Not active in native single-session mode.
+- **Eco mode**: a split-menu toggle (default on) that gates background release and the hero→normal transition animation (Eco off = 220ms fade-up, Eco on = instant); turn it off to keep all session references and pane content (zero reload on return). Every menu item has a hover/focus tooltip, and the "?" button opens a short guide covering all menu features.
 
 ### Adding a column: compress existing columns
 
@@ -163,10 +159,10 @@ Dragging the right-edge handle to fraction `f` scales all existing columns propo
 
 ### Install from npm (published, recommended)
 
-The npm package is published as **`dsh-session-split@0.5.3`**. On any DSH host:
+The npm package is published as **`dsh-session-split@0.5.4`**. On any DSH host:
 
 ```sh
-dsh plugin --profile web add dsh-session-split@0.5.3
+dsh plugin --profile web add dsh-session-split@0.5.4
 ```
 
 (Replace `web` with the actual profile name; pin the explicit version for releases published within the last 24 hours.)
@@ -182,22 +178,22 @@ This plugin has been submitted to awesome-dsh-plugin ([PR #24927](https://github
 ### Install directly (prebuilt tarball / GitHub source)
 
 ```sh
-dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.3/dsh-session-split-0.5.3.tgz
+dsh plugin --profile web add https://github.com/lfslang/dsh-session-split/releases/download/v0.5.4/dsh-session-split-0.5.4.tgz
 ```
 
 Or pin the release commit from GitHub:
 
 ```sh
-dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961a6cd22c72afe82caec51a7
+dsh plugin --profile web add github:lfslang/dsh-session-split#v0.5.4
 ```
 
 ## Usage
 
 1. **Enable**: when split view is off, the host’s native session header utilities include a “Split” button; click to enable. Desktop first run shows one centered vertical divider (2 columns, second empty); narrow screens (≤1023px) default off.
 2. **Split**: drag the right edge control left to add a vertical divider (max 5 = 6 columns); existing columns compress together over 280ms while the new column opens on the right; drag the top edge control of each column down to add a horizontal divider (max 5 per column = 6 rows), compressing existing rows proportionally over 280ms while a new empty row opens at the bottom (symmetric with adding a column). Total max 6 columns × 6 rows = 36 panes. Verticals and horizontals can be dragged to adjust proportions; dropping at an edge or next to an adjacent line deletes and merges, **always keeping the pane whose area increased (both axes)**.
-3. **Activate and pick sessions**: click anywhere in a pane (including its header) to activate it. The V-shaped 3D dropdown button left of the title opens the session picker (titles only; search, sort, clear this pane); the adjacent `+` opens the workspace list to create/reuse a session; when the pane has a session, the pencil button (after the title text) opens the rename popover; V/+ in the empty-pane hint are also clickable buttons.
+3. **Activate and pick sessions**: click anywhere in a pane (including its header) to activate it. The V-shaped 3D dropdown button left of the title opens the session picker (titles only; search, sort, clear this pane); the adjacent `+` directly creates/reuses a blank session; when the pane has a session, the pencil button (after the title text) opens the rename popover; an empty pane shows the native new-session hero (choose a workspace or use V).
 4. **Menu**: once enabled, a floating “Split” button sits top-right. Menu: Close split, Reset layout, Header style select, Active-pane alert (Static slider + Dynamic checkmark), Input height slider; closes on outside click or Escape.
-5. **Focus mode**: click the enlarge button at a pane's top-left, or **double-click the active pane's title bar**; the current pane (activated first) animates to the center of the browser viewport with 30px gaps, keeping the active halo/frame. Press Esc, click the 30px outer blank band, click the blank area around the input card, **double-click the focused pane**, or click the shrink button to animate back to the original position/size.
+5. **Native single session**: click the enlarge button at a pane's top-left or **double-click the active pane's title bar** to switch to the host native single-session page; it also opens automatically when only one pane has a session. Click the draggable **Back to split** button at the top-right to return (it does not immediately re-enter while still a single pane).
 6. **Takeover**: when the pane has a question/approval/plan review, activating it shows the host takeover panel at full height; if the active pane is in the lower half, the panel docks top/bottom so it stays fully visible.
 
 ## Detailed behavior
@@ -225,10 +221,10 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 
 ### Panes, sessions and rename
 
-- Clicking anywhere in a pane (including its header) only activates it; it never pops a list. Empty pane hint: “No session (click V to choose or + to create a new session)”, where V and + are clickable buttons (V opens the session picker, + opens the workspace list).
-- Header buttons on the left sit before the title: enlarge/shrink focus button (17×17px 3D) → V-shaped 3D dropdown → same-size `+` 3D button (new session); the pencil rename button (shown only when the pane has a session) sits right after the session title text, moves with the title length, and stops at most just before the history buttons; long titles or narrowed panes keep the title visible with an ellipsis (never hidden); the pencil sits right after the title text. All four use the same 3D button style and automatically invert inside colored status headers.
+- Clicking anywhere in a pane (including its header) only activates it; it never pops a list. An empty pane shows the host native no-session hero (workspace chooser/mode/centered composer) with the title "New Session" and keeps V; the enlarge and `+` buttons are hidden while empty.
+- Header buttons on the left sit before the title: enlarge button (17×17px 3D, opens the host native single-session page) → V-shaped 3D dropdown → same-size `+` 3D button (create/reuse blank session); the pencil rename button (shown only when the pane has a session) sits right after the session title text, moves with the title length, and stops at most just before the history buttons; long titles or narrowed panes keep the title visible with an ellipsis (never hidden); the pencil sits right after the title text. Double-clicking the title bar does not select text.
 - V picker lists **session titles only**: it excludes `archived`, `origin === 'subagent'`, and `blank === true` blank sessions. Search matches title or id; sort supports Time (`updatedAt` newest→oldest), Name (localeCompare, numeric-aware), and Workspace (workspace order, ungrouped last); current pane is `✓` and sessions in other panes show “In another pane”; bottom “Clear this pane”; closes on outside click, Escape, clicking V again, or clicking the title bar.
-- `+` picker lists **workspace names only** (`title || path || id`, with an empty hint when no workspaces). Clicking a workspace calls host `uiWorkspace.connectWorkspace(workspaceId)` to create or reuse a blank session, then binds it to the current pane. Failure keeps the layout and records a notice.
+- `+` calls host `uiWorkspace.startSession()` directly to create or reuse a blank session in the current/nearest workspace and bind it to the active pane (no workspace list popup); failure keeps the layout and records a notice. If the workspace already has a blank session, the host reuses it.
 - Blank sessions (`blank: true`) never appear in V: the host falls back `displayTitle` to cwd/workspace name for them, which previously made them look like workspace rows opening blank panes. They become ordinary sessions only after a message is sent.
 - Rename button: clicking opens a “Rename session” input prefilled with the current title, auto-focused and selected; Enter/Save calls host `sessions.using(...).binding.session.rename(title)`, Esc/Cancel closes; trimmed-empty title is ignored; failure records a notice.
 - Clicking a sidebar session opens it in the active pane; if it is already in a pane, that pane activates instead of duplicating. While split view is enabled, the host’s native session header is hidden (Chat/Trajectory switch, host session menu, right-panel entry etc.) and restored when split view closes.
@@ -255,30 +251,20 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 - Header and capsule brightness blinking is unified to `2.2s ease-in-out infinite` (pending no longer speeds up at 1.05s), the same cadence as the active halo `2.2s ease-in-out`; `prefers-reduced-motion` disables blinking and dynamic halo.
 - 5 title styles (immediate + persisted): Left bar / Underline / Card / Pill / Minimal (details in the table above).
 
-### Focus mode (pane enlargement)
+### Native single-session mode (focus / single pane) and Back to split
 
-- **Entry**: every pane header starts with `.dss-focus-btn` (before V / +) with a four-corner expand SVG and `focusPane` / `exitFocus` labels; empty panes also show it; clicking first calls `activateCell(col,row)` and then enters focus mode.
-- **Target rect**: `focusPaneRect(window.innerWidth, window.innerHeight, 30)` → `{ left: 30, top: 30, width: innerWidth - 60, height: innerHeight - 60 }`, i.e. 30px on top/left/right and 30px from the visible bottom; tiny viewports clamp width/height to 0.
-- **Animation**: entering renders the pane fixed at its original rect (`phase: 'from'`), then the next frame switches to the target rect (`phase: 'to'`) with a 280ms `left/top/width/height` transition, settling at `phase: 'steady'`. Exiting targets the original/placeholder rect (`phase: 'closing'`) and clears focus state after 280ms. `prefers-reduced-motion` disables the transition.
-- **Stable layout**: the focused pane is `position: fixed; z-index: 2000`; a `.dss-pane-placeholder` of the original heightPct holds the column slot so panes/columns/dividers behind do not change. Resize updates the target rect; exit targets the placeholder's current rect.
-- **Halo & active state**: the focused pane keeps `.dss-pane[data-active="true"]` and `.dss-active-halo`; `strongFocus` / `haloLevel` / status colors / white frame rules are unchanged; the root outputs `data-focus-pane="true"`.
-- **Composer transitions independently**: during focus `measure` uses the final target band via `focusBandRef` (`focusPane.to`: left/top=30, size=viewport-60, bottom=30) instead of the animating pane rect; on exit (`phase: closing`) it switches back to the root rect in the same frame as the pane starts returning. The seat transitions left/width/bottom for 280ms with cubic-bezier(0.2, 0.8, 0.2, 1) while `data-focus-pane="true"`; during `from` it keeps the root band while the pane waits for its rAF start, so both animations start in the same frame, share easing/duration and arrive together. `.dss-pane[data-focused="true"]` reserves `padding-bottom: calc(composer-h + headroom + extra)`; the dock stats row stays `z-index: 1` above the shadow with input-text color.
-- **Exit & interaction boundaries**:
-  - **double-clicking the focused pane** (avoiding the input card, editable fields, buttons, popovers and docks) exits, same effect as clicking the blank area around the input card; double-clicking inside the input card only selects text and does not exit;
-  - clicking the shrink button exits;
-  - `Esc` exits; if a menu/picker/rename popover is open, the existing popup Esc listener closes it first and focus is not exited until the next Esc;
-  - clicking the transparent 30px outer `.dss-focus-backdrop` exits (other panes/sidebar/dividers/split menu are intercepted by it);
-  - clicking blank composer seat area outside `[data-composer-card]` and outside buttons/inputs/links/contenteditable/docks exits; clicks inside the input card do not;
-  - clicking the focus button again exits;
-  - during exit (`phase: 'closing'`) new enter/exit clicks are ignored; fixed state and placeholder are removed after 300ms and the original slot is restored.
-- **Float shadow**: `data-focus-float="true"` is output only for `phase === 'to' || 'steady'`; `[data-composer-card]` transitions `box-shadow` over 280ms with the same easing while `data-focus-pane="true"`, and reverts on `closing` when the attribute is removed; normal-mode shadow rules are unaffected. Light/dark themes have separate `--dss-focus-float-rim/shadow`.
-- **Host overlays**: while `body.dss-focus-active` exists, `[role="menu"|"listbox"|"dialog"|"alertdialog"|"tooltip"]` are forced to `z-index: 3000 !important`; `isHostOverlayOpen()` runs in the focus Esc capture listener and skips exiting when a visible host popup exists; plugin `.dss-menu/.dss-picker/.dss-rename` are excluded from the host-overlay check. The composer seat uses `overflow-y: visible` so host inline popups (slash commands) are not clipped.
-- **Audit result**: verified in real focus mode that model selector, permission/access mode menu and slash-command list all have `z-index: 3000` and hit-testing lands inside the popup; Esc closes only the popup while focus stays, the next Esc exits; after exit `data-focus-float`, the body class and the shadow return to normal. Intentionally unavailable: sidebar, other panes, dividers, split menu (focus boundary; exit first).
-- **Temporary state**: focus is not written to core state or localStorage; refresh / close or reset split view restores the layout; single-pane mode also allows focusing to viewport minus 30px.
+- **Entry**: the header enlarge button (shown only when the pane has a session; clicking calls `activateCell(col,row)` then `enterNative('focus', sid)`) or double-clicking an active pane title bar (pointerdown activates first).
+- **Automatic single pane**: whenever only one pane remains, it has a session and the user has not dismissed it, the controller enters native single-session mode (startup restore of a single pane, selecting a session into a single empty pane, closing/merging to one pane). `enable()` from off with one pane stays in the split UI (`singleNativeDismissed`); after returning once it does not re-enter while still one pane, re-arming once the layout has more than one pane.
+- **Implementation**: transient controller `native` store (`active/reason/sid`, not persisted); entering calls `uiWorkspace.openSession(sid)` if the host main is different; exiting keeps the split layout and `enabled`. Client `syncMounts()` subscribes to both the main store and native store and mounts main/pane slots only while `enabled && !native.active`.
+- **Back to split button**: `NativeReturnButton` registered in `shell.overlay`, shown only while `native.active`; fixed yellow breathing glow independent of session status; draggable (4px threshold, pointer capture, click suppressed for 400ms after a drag); position stored in `dsh-session-split.native-return-pos`, clamped to the viewport/button size and re-clamped on resize; default top-right 56px/16px.
+- **Return performance**: progressive hydration (`hydrated/hydratedAll`): first frame renders grid/headers with loading placeholders, next frame mounts the active pane content, other panes mount on `requestIdleCallback` (else two rAFs/timeout 120ms); rAF/idle handles are cleaned up on unmount. Root appearance 407ms→37ms.
+- **Temporary state**: `native` is not persisted; after refresh the saved layout applies the single-pane rule. Native mode does not mount the split root and does not run background release.
+- **Single-pane layout**: after returning while still one pane, the split UI shows that single pane with its header; drag the edge handle to add a pane or use V to switch sessions.
 
 ### Shared composer and takeover
 
 - Only the active pane uses the host-native composer (model selector, stats, context meter etc.); input follows the active pane; inactive panes hide the composer while sessions keep running; inactive pending panes pulse red, and activating them shows the question/approval/plan-review panel.
+- **New-session hero**: when the active pane is in host `phase: 'hero'` (empty pane hero or blank session), the composer returns to the host centered layout, the bottom shared band is hidden and `.dss-space` drops its bottom reservation; the card is elevated with `--dss-hero-card-rim/shadow` theme variables (dark surface `#1a1a1f` / light white plus outline/shadow) and a stronger `:focus-within` outline. After the first message it switches back to the normal conversation; Eco off animates the transition with 220ms fade-up, Eco on is instant.
 - Global height `--dss-composer-h` + 10px top headroom: the grid reserves it at the bottom so switching panes never jumps; the menu’s Input height slider (96–420px, step 8px) sets one height for all panes/cards and persists.
 - **Dynamic headroom**: when extra rows above the composer (task/goal/queue etc.) or an image inside the composer make the composer taller than its baseline, the composer’s bottom edge stays fixed while it grows upward (`--dss-composer-extra`) and the panes above shrink by the same amount; everything restores when those items disappear.
 - Input card resting state uses the **same whole-card 3D floating** as the active pane via `--dss-float-rim` / `--dss-float-shadow` (theme-aware all-around elevation + top highlight/edge in both themes); the old 10-layer upward top-edge shadow is removed. Task/goal/queue docks share the card surface (white in light, black in dark), with the gray page shown around them through the transparent seat; seat height includes 10px `padding-top` and the grid reserves 10px; takeover resets `padding-top` to 0 and does not apply this rule.
@@ -295,6 +281,7 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 | Inactive pane strength | `opacity: 0.78` (gentle dim, still readable) | opaque (gray base + black focus contrast) |
 | Active pane / active header | pure white `#ffffff` | pure black `#000000` |
 | Composer card / task·goal·queue docks | pure white `#ffffff` | pure black `#000000` |
+| New-session (hero) composer card | pure white + dark outline/shadow | `#1a1a1f` + light outline/shadow |
 | Area around composer | gray from the root background | gray from the root background |
 | Active frame line | white (1px / Card 3px rounded including title) | white (1px / Card 3px rounded including title) |
 | Default halo (no status) | black | white |
@@ -307,11 +294,12 @@ dsh plugin --profile web add github:lfslang/dsh-session-split#eb04db01f05f93a961
 - Verified on **DSH 0.2.2-rc.5**; `package.json` `engines.dsh` is `>=0.2.2-rc.5 <0.3.0`.
 - Relies on host client slots, factories and DOM structure (`conversation.content`, `[data-composer-seat]`, `main` key `conversation`); host upgrades may require regression testing and a compatibility range update.
 - Client UI only: it does not modify model requests, session logs or approval policy.
-- Rename uses host public `session.rename`; blank-session detection relies on host list `blank`; workspace creation uses `uiWorkspace.connectWorkspace`.
+- Rename uses host public `session.rename`; blank-session detection relies on host list `blank`; `+` uses `uiWorkspace.startSession()` and session switching uses `uiWorkspace.openSession(id)`; native single-session mode relies on the `shell.overlay` slot; the empty-pane hero relies on the `SessionProvider` `empty` branch and the `hero` argument of `conversation.content`.
 
 ## Limitations
 
-- Split mode hides the host native session header (Chat/Trajectory switch, host session menu, right-panel entry etc.), while the plugin provides its own V / + / rename buttons; closing split restores the host header;
+- Multi-pane split hides the host native session header (Chat/Trajectory switch, host session menu, right-panel entry etc.), while the plugin provides its own V / + / rename buttons; focus/single-pane switches to the host native single-session page where the plugin split UI (headers/menu/dividers) is not mounted; closing split restores the native host UI;
+- The old focus-overlay code (enlarge animation, shrink button, Esc/backdrop exit) remains in the source but is unreachable since v0.5.4 (native single-session replaces it), to be cleaned up later;
 - Narrow screens (≤1023px) default off and have no narrow-screen touch-specific optimization;
 - Max 36 panes (6 columns × 6 rows); minimum column width 120px and row height 80px; smaller ratios are rejected; very narrow columns (<220px / <160px) hide title text / history navigation and close button group to avoid header overflow; at least 1 pane is always kept (close button disabled for a single pane);
 - No multi-window layout sync; each pane keeps a session event stream, so memory/connection overhead is higher than a single session;

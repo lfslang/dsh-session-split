@@ -195,6 +195,21 @@ export function dismissStarGuide(state) {
   return { ...state, starGuideOff: true }
 }
 
+// 窗格 hero/phase 判定：复刻宿主 ConversationMainPanel 的规则——
+// 空白会话（未发首条消息）显示宿主原生新建页（hero）；加载中且摘要未知先 settling；其余 active。
+export function paneHeroPhase(session, conversation, summaryBlank) {
+  const shellPhase = session === undefined || conversation === undefined
+    ? 'blank'
+    : ((conversation && conversation.activeTargets && conversation.activeTargets.size > 0)
+      || (!session.blank && !session.awaitingFirstTurn) || session.running)
+      ? 'active'
+      : session.promptAttempted ? 'engaging' : 'blank'
+  const openState = session === undefined ? undefined : session.openState
+  const settling = shellPhase === 'blank' && openState === 'loading' && summaryBlank !== true
+  const hero = shellPhase === 'blank' && (openState === 'open' || summaryBlank === true)
+  return { hero, phase: settling ? 'settling' : hero ? 'hero' : 'active' }
+}
+
 // 节能模式：开＝聚焦/后台释放生效（默认）；关＝保留全部会话引用，回前台零加载
 export function setEcoMode(state, enabled) {
   const value = enabled !== false

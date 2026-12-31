@@ -608,7 +608,7 @@ test('UI 修复项静态断言：拖动防护、pane key、effect 依赖、close
   // 4) closePicker 提取（picker 关闭时重置状态，并在之前有 picker 时归还焦点）
   assert.match(out, /closePicker\s*=\s*\(\)\s*=>\s*\{/, '须提取 closePicker 助手函数')
   assert.match(out, /closePicker[\s\S]{0,500}setPicker\(null\)[\s\S]{0,300}setPickerQuery\(''\)[\s\S]{0,300}setPickerActive\(-1\)/, 'closePicker 须重置 picker/query/active')
-  assert.ok(out.includes('const hadPopup = !!(picker || wsPicker || renameTarget)'), 'closePicker 须记录是否有弹层打开')
+  assert.ok(out.includes('const hadPopup = !!(picker || renameTarget)'), 'closePicker 须记录是否有弹层打开')
   assert.ok(out.includes('if (hadPopup) restorePickerFocus()'), 'closePicker 须在之前有弹层时把焦点还给触发按钮')
 
   // 4-补) ResizeObserver 走 rAF 合并
@@ -616,11 +616,9 @@ test('UI 修复项静态断言：拖动防护、pane key、effect 依赖、close
   assert.match(out, /new\s+ResizeObserver\s*\(\s*\(\)\s*=>\s*scheduleMeasure\s*\(\s*\)\s*\)/, 'ResizeObserver 回调须走 scheduleMeasure')
   assert.doesNotMatch(out, /new\s+ResizeObserver\s*\(\s*\(\)\s*=>\s*measure\s*\(\s*\)\s*\)/, 'ResizeObserver 不得直接同步 measure')
 
-  // 5) 死代码清理：settling/heroComputed/shellPhase 中间计算移除
-  assert.doesNotMatch(out, /\bheroComputed\b/, '不得保留 heroComputed 中间计算')
-  assert.doesNotMatch(out, /\bsettling\b/, '不得保留 settling 中间计算')
-  assert.doesNotMatch(out, /\bshellPhase\b/, '不得保留 shellPhase 中间计算')
-  assert.ok(out.includes("const phase = 'active'"), 'phase 须直接赋 active')
+  // 5) hero/phase 判定：改由 paneHeroPhase 按宿主规则计算（原生新建页规格变更）
+  assert.ok(out.includes('paneHeroPhase'), '须由 paneHeroPhase 计算 hero/phase')
+  assert.doesNotMatch(out, /\bheroComputed\b/, '不得保留旧 heroComputed 中间计算')
 
   // 6/8) 无障碍：toggle 去 aria-pressed=false；拖动控制点去 role=button/tabIndex
   assert.doesNotMatch(out, /'aria-pressed'\s*:\s*false/, 'toggle 按钮不得再有 aria-pressed=false')
@@ -744,11 +742,9 @@ test('UI3 修复项静态断言：列 key、IME、picker 裁剪与焦点、字�
   assert.ok(out.includes('e.currentTarget.parentElement'), 'horizontal 拖拽须捕获列元素')
   assert.doesNotMatch(out, /const rect = spec\.rect\s*\n\s*const axis/, 'beginDrag 不得仅用 pointerdown 的 rect 快照')
 
-  // 11) SessionSplitPane 不再保留无用途 hooks
-  assert.doesNotMatch(out, /useSession\(\s*value\s*=>\s*value\s*\)/, 'SessionSplitPane 不得保留 useSession 丢弃订阅')
-  assert.doesNotMatch(out, /useConversation\(/, 'SessionSplitPane 不得保留 useConversation')
-  assert.doesNotMatch(out, /state\?\.byId\?\.\[sessionId\]\?\.blank/, 'SessionSplitPane 不得保留丢弃的 useSessions 订阅')
-  assert.ok(out.includes("renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero })"), 'SessionSplitPane 须保留 renderFactorySlot 与 phase/hero 常量')
+  // 11) SessionSplitPane 按会话快照计算 hero/phase（原生新建页）
+  assert.ok(out.includes('paneHeroPhase(snap, conv'), 'SessionSplitPane 须用 paneHeroPhase 判定 hero/phase')
+  assert.ok(out.includes("renderFactorySlot('conversation.content', { variant: hero ? 'main' : 'embedded', phase, hero })"), 'SessionSplitPane 须按 hero 切换 main/embedded')
 
   // 12) fixedCBRef 只检测一次
   assert.ok(out.includes('fixedCBRef'), '须有 fixedCBRef')
@@ -928,7 +924,7 @@ test('标题栏状态徽章与胶囊闪烁静态断言', () => {
     const paneRootPos = rpBlock.indexOf("className: 'dss-pane'")
     assert.ok(paneRootPos >= 0, `${name} 须能定位 .dss-pane 根元素块`)
     const paneRootOpen = rpBlock.lastIndexOf('dssEl(', paneRootPos)
-    const paneRootClose = rpBlock.indexOf('}, header, pickerNode, wsPickerNode, renameNode, haloNode, body)', paneRootPos)
+    const paneRootClose = rpBlock.indexOf('}, header, pickerNode, renameNode, haloNode, body)', paneRootPos)
     assert.ok(paneRootOpen >= 0 && paneRootClose > paneRootPos, `${name} 须能截取 .dss-pane 根元素块`)
     const paneRootBlock = rpBlock.slice(paneRootOpen, paneRootClose)
     assert.ok(!paneRootBlock.includes('data-status'), `${name} .dss-pane 根元素块不得含 data-status`)
@@ -1026,7 +1022,7 @@ test('标题栏整体状态着色与闪烁静态断言', () => {
     )
     const paneRootPos = rpBlock.indexOf("className: 'dss-pane'")
     const paneRootOpen = rpBlock.lastIndexOf('dssEl(', paneRootPos)
-    const paneRootClose = rpBlock.indexOf('}, header, pickerNode, wsPickerNode, renameNode, haloNode, body)', paneRootPos)
+    const paneRootClose = rpBlock.indexOf('}, header, pickerNode, renameNode, haloNode, body)', paneRootPos)
     assert.ok(paneRootOpen >= 0 && paneRootClose > paneRootPos, `${name} 须能截取 .dss-pane 根元素块`)
     const paneRootBlock = rpBlock.slice(paneRootOpen, paneRootClose)
     assert.ok(!paneRootBlock.includes('data-status'), `${name} .dss-pane 根仍不得含 data-status`)
@@ -1213,11 +1209,9 @@ test('性能修复静态断言：窗格会话子树 memo 边界与 MutationObser
     assert.ok(renderPaneBlock.includes('dssEl(' + memoName + ','), `${name} renderPane 须渲染 memo 窗格内容组件`)
     assert.ok(renderPaneBlock.includes('sessionRef: ref'), `${name} renderPane 须向 memo 组件传 sessionRef`)
     assert.ok(renderPaneBlock.includes("key: 'conv'"), `${name} 会话内容子树 key 须稳定为 conv`)
-    assert.ok(!renderPaneBlock.includes('dssEl(SessionProvider'), `${name} renderPane 不得内联创建 SessionProvider`)
-    assert.ok(
-      renderPaneBlock.includes("className: 'dss-empty'") && renderPaneBlock.includes("dssLabel(t, 'emptyPane')"),
-      `${name} 空/等待占位须保持 .dss-empty`,
-    )
+    assert.ok(renderPaneBlock.includes("className: 'dss-hero-host'"), `${name} 空窗格须渲染宿主新建页（hero）宿主`)
+    assert.ok(renderPaneBlock.includes("empty: () => renderFactorySlot('conversation.content'"), `${name} 空窗格 hero 须走 SessionProvider empty 分支`)
+    assert.ok(renderPaneBlock.includes("className: 'dss-empty'") && renderPaneBlock.includes("renderEmptyHint(col, row)"), `${name} 等待占位须保持 .dss-empty + renderEmptyHint`)
 
     // 3) MutationObserver 观察当前激活格（找不到时回退 root），不再 observe 整棵 root
     assert.match(
@@ -1401,26 +1395,23 @@ test('会话选择器按钮使用 V 形下拉图标与 3D 可按压样式', () =
 })
 
 
-test('选择器：V 按钮只列会话并带排序，+ 按钮弹工作区列表在当前窗格新建会话', () => {
+test('选择器：V 按钮只列会话并带排序，+ 按钮新建空白会话（宿主原生新建页，不弹工作区列表）', () => {
   const out = read('lib/client.js')
   for (const marker of [
     'dss-picker-add-btn',
-    'dss-picker-workspace',
-    'dss-picker-plus',
-    'dss-ws-picker',
     'dss-picker-sort',
-    'availableWorkspaceOptions',
-    'filterWorkspaceOptions',
-    'sortSessionOptions',
     'PICKER_SORT_KEY',
-    "createSessionInWorkspace(col, row, item.id)",
-    'connectWorkspace',
+    'sortSessionOptions',
+    'startNewSession',
     "dssLabel(t, 'newSession')",
     "dssLabel(t, 'sortTime')",
     "dssLabel(t, 'sortName')",
     "dssLabel(t, 'sortWorkspace')",
   ]) {
     assert.ok(out.includes(marker), `选择器新布局缺标记 ${marker}`)
+  }
+  for (const gone of ['dss-ws-picker', 'renderWorkspacePicker', 'toggleWorkspacePicker', 'createSessionInWorkspace(col, row, item.id)']) {
+    assert.ok(!out.includes(gone), `旧工作区弹窗标记不得保留：${gone}`)
   }
 })
 
@@ -1588,12 +1579,12 @@ test('拖动分割线合并时按方向保留面积增加的窗格（横竖一�
 })
 
 
-test('V 选择器只列会话并过滤 blank；+ 选择器只列工作区（职责隔离）', () => {
+test('V 选择器只列会话并过滤 blank；已无工作区弹窗（+ 走原生新建页）', () => {
   const src = read('src/ui.mjs')
   const out = read('lib/client.js')
   const pickerSrc = read('src/picker.mjs')
   const start = src.indexOf('const renderPicker =')
-  const end = src.indexOf('const renderWorkspacePicker =', start)
+  const end = src.indexOf('const renderPane =', start)
   assert.ok(start >= 0 && end > start, '须能定位 renderPicker 块')
   const block = src.slice(start, end)
   assert.ok(!block.includes('createSessionInWorkspace'), 'V 选择器不得调用工作区新建会话')
@@ -1613,16 +1604,17 @@ test('静态余晖中位点：haloLevel=50 时黑白主题分别对应黑色/白
 })
 
 
-test('空窗格提示：无会话（点V选择或点+新建会话），V 与 + 为可点击按钮', () => {
+test('空窗格：渲染宿主无会话新建页（SessionProvider empty 分支），+ 仅非空窗格显示', () => {
   const src = read('src/ui.mjs')
   const out = read('lib/client.js')
-  assert.ok(src.includes('const renderEmptyHint = (col, row) =>'), '须有 renderEmptyHint 生成内联按钮')
-  assert.ok(out.includes('dss-empty-hint'), '空提示须使用 dss-empty-hint 容器')
-  assert.ok(out.includes('dss-empty-key'), 'V 与 + 须渲染为按钮样式 dss-empty-key')
-  assert.ok(src.includes('dss-empty-key'), '源码须含空提示按钮样式')
-  assert.ok(src.includes('togglePicker(col, row)'), 'V 按钮点击须打开会话选择器')
-  assert.ok(src.includes('toggleWorkspacePicker(col, row)'), '+ 按钮点击须打开工作区新建选择器')
-  assert.ok(src.includes(".replace(/\\{v\\}/g, 'V').replace(/\\{plus\\}/g, '+')"), '标题回退文案须将 {v}/{plus} 替换为 V/+')
+  const rpStart = src.indexOf('const renderPane = (col, row, sid, heightPct) => {')
+  const rpEnd = src.indexOf('const columnNodes = []', rpStart)
+  const block = src.slice(rpStart, rpEnd)
+  assert.ok(block.includes("empty: () => renderFactorySlot('conversation.content', { variant: 'main', phase: 'hero', hero: true })"), '空窗格须渲染宿主无会话新建页')
+  assert.ok(block.includes("...(sid ? [dssEl('button', {"), '+ 按钮仅在非空窗格显示')
+  assert.ok(block.includes("if (typeof startNewSession === 'function') startNewSession()"), '+ 按钮须调用 startNewSession 新建空白会话')
+  assert.ok(!block.includes('toggleWorkspacePicker'), '不得再弹工作区列表')
+  assert.ok(out.includes('dss-hero-host'), 'hero 宿主容器样式须存在')
 })
 
 
@@ -1657,7 +1649,7 @@ test('聚焦模式：左上角放大按钮、动画扩展、Esc/空白退出、�
   assert.ok(src.includes('dss-picker-btn dss-focus-btn'), '放大按钮须复用 3D 按钮样式')
   assert.ok(src.includes('M4 9V4h5'), '放大按钮须使用四角扩展图标')
   assert.ok(src.includes("dssLabel(t, focused ? 'exitFocus' : 'focusPane')"), '聚焦模式按钮文案须切换为退出/放大')
-  assert.ok(src.includes('enterFocus(col, row)'), '按钮点击须调用 enterFocus')
+  assert.ok(src.includes("enterNative('focus', sid)"), '放大按钮点击须进入宿主原生单会话（方案 C）')
   assert.ok(src.includes('focusPaneRect(width, height, 30)'), '目标矩形须四边各留 30px')
   assert.ok(out.includes('focusPaneRect'), '构建产物须包含 focusPaneRect 几何函数')
   assert.match(out, /\.dss-pane\[data-focused="true"\]\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*2000[^}]*padding-bottom:\s*calc\(var\(--dss-composer-h,\s*140px\)\s*\+\s*var\(--dss-composer-headroom,\s*10px\)\s*\+\s*var\(--dss-composer-extra,\s*0px\)\)/s, '聚焦窗格须 fixed 浮层并预留 composer 高度')
@@ -1693,8 +1685,8 @@ test('标题栏双击放大、聚焦中双击恢复与缩小按钮图标切换',
   assert.ok(src.includes('FOCUS_DBLCLICK_IGNORE'), '须定义双击忽略的交互选择器')
   assert.ok(src.includes('[data-composer-card]') && src.includes('[contenteditable="true"]'), '双击过滤须保护输入卡片与可编辑区')
   assert.ok(src.includes('onDoubleClick: (event) => {'), '窗格根须绑定 onDoubleClick')
-  assert.match(src, /if \(focused\) \{[^}]*exitFocus\(\)/s, '聚焦状态下双击窗格须恢复原位置')
-  assert.match(src, /isActive[\s\S]{0,160}closest\('\.dss-pane-header'\)[\s\S]{0,120}enterFocus\(col, row\)/, '激活状态下双击标题栏须进入聚焦')
+  assert.ok(src.includes("const inHeader = !!(target && typeof target.closest === 'function' && target.closest('.dss-pane-header'))"), '双击处理须识别标题栏命中')
+  assert.ok(src.includes("if (isActive && inHeader && sid && typeof enterNative === 'function') enterNative('focus', sid)"), '激活状态下双击标题栏须进入宿主原生单会话（方案 C）')
   assert.ok(src.includes("focused ? 'M9 4v5H4M15 20v-5h5M15 4v5h5M9 20v-5H4' : 'M4 9V4h5M20 15v5h-5M20 9V4h-5M4 15v5h5'"), '放大后按钮须切换为缩小图标')
   assert.ok(out.includes("dssLabel(t, focused ? 'exitFocus' : 'focusPane')"), '放大后按钮文案须切换为缩小窗格')
   assert.ok(src.includes("focused ? 'M9 4v5H4"), '构建产物须包含缩小图标')
@@ -2017,4 +2009,103 @@ test('菜单悬停提示与功能介绍：data-tip 覆盖、? 按钮、介绍列
   for (const k of ['menuHelp', 'menuHelpClose', 'tipMenuHelp', 'tipCloseSplit', 'tipResetLayout', 'tipStarPlugin', 'tipEcoMode', 'tipHeaderStyle', 'tipHaloStatic', 'tipHaloDynamic', 'tipInputHeight']) {
     assert.ok(loc.slice(zh, en).includes(`${k}:`) && loc.slice(en).includes(`${k}:`), `locale 须含键 ${k}（zh/en）`)
   }
+})
+
+test('标题栏双击进聚焦不选字：pane-header user-select none + dblclick preventDefault', () => {
+  const src = read('src/ui.mjs')
+  const rule = src.match(/\.dss-pane-header \{[^}]*\}/)
+  assert.ok(rule && /user-select:\s*none/.test(rule[0]), '标题栏须禁止文字选中（user-select: none）')
+  const at = src.indexOf('onDoubleClick: (event) => {')
+  assert.ok(at >= 0, '须有窗格双击处理')
+  assert.ok(src.slice(at, at + 900).includes('event.preventDefault()'), '标题栏双击处理须 preventDefault 阻止默认选字')
+})
+
+test('原生新建页与原生会话栏：hero 布局覆盖、原生栏仅聚焦/单窗格、Eco 关才有切换动画', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  assert.ok(out.includes('[data-conversation-content][data-content-phase="hero"] [data-composer-seat]'), '须覆盖 hero 输入栏定位（恢复宿主居中布局）')
+  assert.ok(out.includes('.dss-root:has(.dss-pane[data-active="true"] [data-conversation-content][data-content-phase="hero"]) .dss-space'), 'hero 激活格须取消共享输入带的底部预留')
+  assert.ok(out.includes('.dss-pane[data-focused="true"]:has([data-conversation-content][data-content-phase="hero"])'), '聚焦 hero 窗格须取消聚焦底部内边距')
+  assert.ok(out.includes('dss-hero-host'), '须有 hero 宿主容器')
+  assert.ok(src.includes("key: 'hero-empty-prov'") && src.includes("empty: () => renderFactorySlot('conversation.content', { variant: 'main', phase: 'hero', hero: true })"), '空窗格须走 SessionProvider empty 分支渲染无会话 hero')
+  assert.ok(src.includes('if (prev && !hero && !ecoMode) {'), 'hero→普通切换仅在 Eco 关闭时加过渡动画')
+  assert.ok(out.includes('dss-hero-settle'), '须有 settle 过渡动效')
+  assert.ok(out.includes('paneHeroPhase(snap, conv'), '窗格 hero/phase 须按会话快照判定')
+})
+
+test('方案 C：原生单会话模式接线（主槽位受原生门控、shell.overlay 返回按钮、聚焦入口）', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const clientSrc = read('src/client.mjs')
+  const loc = read('src/locales.mjs')
+  assert.ok(clientSrc.includes('controller.native.getSnapshot().active === true'), '主槽位挂载须受原生单会话模式门控')
+  assert.ok(clientSrc.includes('offStore = c.store.subscribe') && clientSrc.includes('offNative = c.native.subscribe'), '槽位重挂须同时跟随主 store 与 native store')
+  assert.ok(clientSrc.includes("name: 'shell.overlay'") && clientSrc.includes("id: 'session-split-native-return'"), '返回分屏按钮须注册到 shell.overlay')
+  assert.ok(clientSrc.includes('hooks: { split: controller.store, native: controller.native }'), '返回按钮须注入 split/native hooks')
+  assert.ok(src.includes('export function NativeReturnButton'), '须导出 NativeReturnButton')
+  assert.ok(src.includes("dssLabel(t, 'returnToSplit')"), '返回按钮文案走 returnToSplit')
+  assert.ok(out.includes('.dss-native-return'), '须有返回按钮样式')
+  assert.ok(loc.includes("returnToSplit: '返回分屏'") && loc.includes("returnToSplit: 'Back to split'"), '须有中英文 returnToSplit')
+  assert.ok(src.includes("enterNative('focus', sid)"), '聚焦入口须走 enterNative')
+})
+
+test('返回分屏按钮固定运行中黄色呼吸辉光（不再反映会话状态）+ reduced-motion 关闭', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const rtStart = src.indexOf('export function NativeReturnButton')
+  const rtBlock = src.slice(rtStart, src.indexOf('// session scope', rtStart))
+  assert.ok(rtStart >= 0 && !rtBlock.includes('useSessionStatus') && !rtBlock.includes('data-status'), '返回按钮不得再按会话状态着色')
+  assert.match(out, /\.dss-native-return \{\s*border-color: rgba\(255, 212, 0, \.9\);\s*animation: dss-return-glow 2\.2s ease-in-out infinite;/s, '返回按钮须固定运行中黄色边框与呼吸动画')
+  assert.match(out, /@keyframes dss-return-glow[\s\S]*?18px 6px rgba\(255, 212, 0, 0\.85\)/, '须有黄色呼吸辉光动画（0→18px/6px/0.85）')
+  assert.match(out, /@media \(prefers-reduced-motion: reduce\) \{\s*\.dss-native-return \{ animation: none; \}/, 'reduced-motion 须关闭呼吸动画')
+})
+
+test('审计修复：SessionSplitPane 选择性订阅与 byId 守卫；空窗格隐藏聚焦按钮；聚焦先激活格', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const paneStart = src.indexOf('export function SessionSplitPane')
+  const paneBlock = src.slice(paneStart, src.indexOf('// 窗格会话内容子树', paneStart))
+  assert.ok(paneStart >= 0 && !paneBlock.includes('useSession(s => s)'), 'SessionSplitPane 不得整快照订阅 useSession')
+  assert.ok(!paneBlock.includes('useConversation(s => s)'), 'SessionSplitPane 不得整快照订阅 useConversation')
+  assert.ok(paneBlock.includes('if (!list || !list.byId || sessionId === undefined) return'), 'useSessions 选择器须先守卫 byId')
+  assert.ok(paneBlock.includes('const sessionKey'), '会话判定须用稳定字段 key 订阅')
+  assert.ok(src.includes("...(sid ? [dssEl('button', {\n        key: 'focus-btn'"), '空窗格须隐藏聚焦按钮')
+  assert.ok(src.includes("if (typeof activateCell === 'function') activateCell(col, row)"), '聚焦按钮须先激活当前格')
+  const ctrl = read('src/controller.mjs')
+  assert.ok(ctrl.includes('if (count === 1 && !nativeStore.getSnapshot().active && !singleNativeDismissed)'), '单窗格自动进入原生规则须统一（启动/选入会话也生效）')
+  assert.ok(ctrl.includes('singleNativeDismissed = core.cellCount({ columns: state.columns }) <= 1'), '显式启用分屏（单格）须先停在分屏界面')
+  assert.ok(out.includes('activateCell'), '构建产物须含 activateCell')
+})
+
+test('返回分屏按钮可拖动：拖动不误触返回、位置持久化并夹紧视口、默认仍右上', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  const rtStart = src.indexOf('const RETURN_POS_KEY')
+  const rtBlock = src.slice(rtStart, src.indexOf('// session scope', rtStart))
+  assert.ok(src.includes("const RETURN_POS_KEY = 'dsh-session-split.native-return-pos'"), '返回按钮位置须独立持久化键')
+  assert.ok(rtBlock.includes('onPointerDown') && rtBlock.includes('onPointerMove') && rtBlock.includes('onPointerUp'), '返回按钮须用 pointer 事件支持拖动')
+  assert.ok(rtBlock.includes('setPointerCapture') && rtBlock.includes('releasePointerCapture'), '拖动须捕获指针')
+  assert.ok(rtBlock.includes('RETURN_DRAG_THRESHOLD'), '须有拖动阈值区分点击与拖动')
+  assert.ok(rtBlock.includes('suppressClickUntilRef'), '拖动后须抑制紧随的点击（不误触发返回）')
+  assert.ok(rtBlock.includes('writeReturnPos') && rtBlock.includes('clampReturnPos'), '须持久化位置并按视口夹紧')
+  assert.ok(rtBlock.includes('window.addEventListener') && rtBlock.includes('removeEventListener'), '窗口 resize 须重新夹紧并在清理时移除监听')
+  assert.ok(rtBlock.includes("left: pos.x + 'px'") && rtBlock.includes("right: 'auto'"), '有保存位置时须用 left/top 定位')
+  assert.match(out, /\.dss-native-return \{[^}]*touch-action: none;[^}]*\}/, '返回按钮须 touch-action none 以免拖动触发滚动')
+  assert.match(out, /\.dss-native-return \{[^}]*user-select: none;[^}]*\}/, '拖动时返回按钮不选中文字')
+  assert.match(out, /\.dss-native-return \{\s*position: fixed;\s*top: 56px;\s*right: 16px;/, '未拖动时默认仍为右上 56px/16px')
+})
+
+test('新建页 hero 输入栏可见性：深/浅主题均有明显底色+描边阴影，聚焦更亮，仅作用于分屏 hero', () => {
+  const src = read('src/ui.mjs')
+  const out = read('lib/client.js')
+  assert.ok(!/data-content-phase="hero"\] \[data-composer-seat\] \[data-composer-card\] \{\s*min-height: 0;\s*box-shadow: none;/.test(src), 'hero 输入卡片不得再用 box-shadow:none 抹成和背景一样')
+  assert.match(src, /--dss-hero-card-rim: inset 0 0 0 1px rgba\(15, 23, 42, 0\.16\)/, '浅色 hero 输入卡片须有可见描边变量')
+  assert.match(src, /--dss-hero-card-shadow: 0 12px 32px rgba\(15, 23, 42, 0\.16\)/, '浅色 hero 输入卡片须有阴影变量')
+  assert.match(src, /body\[data-ds-dark-theme\] \.dss-pane\[data-active="true"\] \{\s*--dss-hero-card-rim: inset 0 0 0 1px rgba\(255, 255, 255, 0\.22\)/, '深色 hero 输入卡片须有亮描边变量')
+  assert.match(src, /--dss-hero-card-shadow: 0 12px 32px rgba\(0, 0, 0, 0\.65\)/, '深色 hero 输入卡片须有阴影变量')
+  assert.match(out, /body\[data-ds-dark-theme\] \.dss-root \.dss-pane\[data-active="true"\] \[data-conversation-content\]\[data-content-phase="hero"\] \[data-composer-seat\] \[data-composer-card\] \{\s*background: #1a1a1f;/, '深色 hero 输入卡片须有区别于纯黑背景的底色')
+  assert.match(out, /body:not\(\[data-ds-dark-theme\]\) \.dss-root \.dss-pane\[data-active="true"\] \[data-conversation-content\]\[data-content-phase="hero"\] \[data-composer-seat\] \[data-composer-card\] \{\s*background: #ffffff;/, '浅色 hero 输入卡片须有底气（白卡）')
+  assert.match(out, /\[data-content-phase="hero"\] \[data-composer-seat\] \[data-composer-card\]:focus-within \{[^}]*box-shadow: var\(--dss-hero-card-focus-rim\)/, 'hero 输入卡片聚焦时须更明显')
+  assert.match(src, /--dss-hero-card-focus-rim: inset 0 0 0 1\.5px rgba\(15, 23, 42, 0\.55\)/, '浅色聚焦描边变量')
+  assert.match(src, /--dss-hero-card-focus-rim: inset 0 0 0 1\.5px rgba\(255, 255, 255, 0\.6\)/, '深色聚焦描边变量')
 })

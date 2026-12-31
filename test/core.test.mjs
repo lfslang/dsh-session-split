@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical, dismissStarGuide, setEcoMode } from '../src/core.mjs'
+import { STORAGE_KEY, NARROW_QUERY, SPLIT_SOURCE, STATE_VERSION, MAX_VERTICAL, MAX_COLUMNS, MAX_HORIZONTAL, MAX_CELLS, INPUT_HEIGHT_MIN, INPUT_HEIGHT_MAX, INPUT_HEIGHT_DEFAULT, INPUT_HEIGHT_STEP, HEADER_STYLES, HEADER_STYLE_DEFAULT, MIN_FRACTION, isValidSessionId, isFraction, defaultState, parseState, serializeState, setEnabled, setInputHeight, setHeaderStyle, setStrongFocus, setHaloLevel, addVertical, moveVertical, removeVertical, addHorizontal, moveHorizontal, removeHorizontal, closeCell, setCellSession, activateCell, openSession, ensureCurrentCell, pruneSessions, resetLayout, allCells, cellCount, setVertical, dismissStarGuide, setEcoMode, paneHeroPhase } from '../src/core.mjs'
 
 const col = (splits, sessions) => ({ splits, sessions })
 
@@ -617,4 +617,23 @@ test('节能模式：ecoMode 默认开、解析容错、setEcoMode 纯函数、r
   assert.equal(s.ecoMode, true, '纯函数不改原状态')
   const reset = resetLayout({ ...off, ecoMode: false }, 's1')
   assert.equal(reset.ecoMode, false, '重置布局保留节能模式设置')
+})
+
+test('paneHeroPhase：复刻宿主 hero/phase 判定（空白会话显示新建页）', () => {
+  assert.equal(typeof paneHeroPhase, 'function')
+  const convEmpty = { activeTargets: new Set() }
+  const convActive = { activeTargets: new Set(['x']) }
+  // 空白会话已就绪 → hero
+  assert.deepEqual(paneHeroPhase({ blank: true, openState: 'open', awaitingFirstTurn: false, running: false, promptAttempted: false }, convEmpty, true), { hero: true, phase: 'hero' })
+  // 空白会话加载中且列表摘要已证空白 → 直接 hero（宿主豁免）
+  assert.deepEqual(paneHeroPhase({ blank: true, openState: 'loading', awaitingFirstTurn: false, running: false, promptAttempted: false }, convEmpty, true), { hero: true, phase: 'hero' })
+  // 空白会话加载中且摘要未知 → settling（非 hero）
+  assert.deepEqual(paneHeroPhase({ blank: true, openState: 'loading', awaitingFirstTurn: false, running: false, promptAttempted: false }, convEmpty, undefined), { hero: false, phase: 'settling' })
+  // 非空白会话 → active
+  assert.deepEqual(paneHeroPhase({ blank: false, openState: 'open', awaitingFirstTurn: false, running: false, promptAttempted: false }, convEmpty, false), { hero: false, phase: 'active' })
+  // 有活跃目标/运行中 → active
+  assert.deepEqual(paneHeroPhase({ blank: true, openState: 'open', awaitingFirstTurn: false, running: true, promptAttempted: false }, convEmpty, true), { hero: false, phase: 'active' })
+  assert.deepEqual(paneHeroPhase({ blank: true, openState: 'open', awaitingFirstTurn: false, running: false, promptAttempted: false }, convActive, true), { hero: false, phase: 'active' })
+  // 快照缺失 → 非 hero、active
+  assert.deepEqual(paneHeroPhase(undefined, undefined, undefined), { hero: false, phase: 'active' })
 })

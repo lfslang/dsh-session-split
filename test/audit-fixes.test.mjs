@@ -61,10 +61,10 @@ test('UI：notice 渲染为可关闭提示', () => {
   assert.ok(src.includes('.dss-notice'))
 })
 
-test('UI：工作区选择器/重命名关闭后恢复焦点', () => {
+test('UI：会话选择器/重命名关闭后恢复焦点', () => {
   const src = read('src/ui.mjs')
   assert.ok(src.includes('closeRename(true)'))
-  assert.ok(src.includes('const hadPopup = !!(picker || wsPicker || renameTarget)'))
+  assert.ok(src.includes('const hadPopup = !!(picker || renameTarget)'))
   assert.ok(src.includes('if (hadPopup) restorePickerFocus()'))
 })
 

@@ -134,6 +134,9 @@ export function createController(deps) {
   let focusedCell = null
   // 后台标签释放：hidden ≥60s 时只保留 keep 集合（激活格 + running/pending）会话引用；null=未启用
   let backgroundKeep = null
+  // 原生单会话模式（非持久化）：聚焦或单窗格时临时卸载分屏主槽位，改显示宿主原生单会话界面
+  const nativeStore = createStore({ active: false, reason: null, sid: null })
+  let singleNativeDismissed = false
   let syncing = false
   let syncAgain = false
   let wasReady = false
@@ -180,7 +183,55 @@ export function createController(deps) {
     timers.add(timer)
   }
 
+  function syncNativeStore(active, reason, sid) {
+    const cur = nativeStore.getSnapshot()
+    if (cur.active === active && cur.reason === reason && cur.sid === sid) return
+    nativeStore.set({ active, reason, sid })
+  }
+
+  // 进入原生单会话：reason='focus'（聚焦入口）或 'single'（只剩一格自动）
+  function enterNative(reason, sid) {
+    if (disposed || !state.enabled) return false
+    if (typeof sid !== 'string' || sid === '') return false
+    const kind = reason === 'focus' ? 'focus' : 'single'
+    syncNativeStore(true, kind, sid)
+    // 仅当宿主主会话不是目标会话时才切（避免重复 openSession）
+    try { if (uiMainId() !== sid) uiWorkspace?.openSession?.(sid) } catch {}
+    return true
+  }
+
+  function exitNative() {
+    if (disposed) return
+    const cur = nativeStore.getSnapshot()
+    if (!cur.active) return
+    // 退出后若仍只剩一格，先不立即自动回原生（等布局变化再重新触发）
+    singleNativeDismissed = core.cellCount({ columns: state.columns }) <= 1
+    syncNativeStore(false, null, null)
+  }
+
+  // 单窗格自动进入原生单会话（Eco 无关）：任意时刻只要只剩一格且该格有会话、且未被用户退出抑制，
+  // 就进入宿主原生单会话页面（启动恢复单格、选入会话、关闭到一格、排除退出后立即重入）。
+  // 从「关闭分屏」显式启用时由 enable() 置 singleNativeDismissed，先停在分屏界面，布局变多格后重新布防。
+  function evaluateNativeSingle() {
+    if (disposed) return
+    if (!state.enabled) {
+      singleNativeDismissed = false
+      if (nativeStore.getSnapshot().active) syncNativeStore(false, null, null)
+      return
+    }
+    const count = core.cellCount({ columns: state.columns })
+    if (count > 1) {
+      singleNativeDismissed = false
+      return
+    }
+    if (count === 1 && !nativeStore.getSnapshot().active && !singleNativeDismissed) {
+      const cell = core.allCells(state)[0]
+      if (cell && cell.id) enterNative('single', cell.id)
+    }
+  }
+
   function commit() {
+    evaluateNativeSingle()
     const changed = state !== publishedState
       || notice !== publishedNotice
       || noticeSeq !== publishedNoticeSeq
@@ -435,6 +486,24 @@ export function createController(deps) {
 
   function activateCell(col, row) {
     doActivateCell(col, row)
+  }
+
+  //「+」新建空白会话：交给宿主 startSession（当前/最近工作区，复用或新建空白会话并切主会话）；
+  // 宿主主会话变化后由 syncOnce → openSession 自动落入当前激活格（即点击 + 的那个窗格）。
+  function startNewSession() {
+    if (disposed) return null
+    if (!uiWorkspace || typeof uiWorkspace.startSession !== 'function') {
+      setNotice('工作区服务不可用')
+      commit()
+      return null
+    }
+    try {
+      uiWorkspace.startSession()
+    } catch (error) {
+      setNotice('新建会话失败')
+      commit()
+    }
+    return null
   }
 
   function setCellSession(col, row, id) {
@@ -700,6 +769,8 @@ export function createController(deps) {
       const ensured = core.ensureCurrentCell(state, currentMain)
       if (ensured !== state) state = ensured
     }
+    // 显式启用分屏时若已是一格：先停在分屏界面（不立刻跳原生单会话），布局变多格后再重新布防
+    singleNativeDismissed = core.cellCount({ columns: state.columns }) <= 1
     disableTabsIfNeeded()
     scheduleTabsRetry()
     startWatch()
@@ -711,6 +782,8 @@ export function createController(deps) {
     if (disposed) return
     clearWatch()
     if (!state.enabled) {
+      singleNativeDismissed = false
+      if (nativeStore.getSnapshot().active) syncNativeStore(false, null, null)
       flushPersist()
       return
     }
@@ -876,6 +949,7 @@ export function createController(deps) {
 
   return {
     store,
+    native: nativeStore,
     actions: {
       addVertical,
       setFocusedCell,
@@ -895,6 +969,9 @@ export function createController(deps) {
       closeCell,
       setCellSession,
       createSessionInWorkspace,
+      startNewSession,
+      enterNative,
+      exitNative,
       renameSession,
       activateCell,
       resetLayout,

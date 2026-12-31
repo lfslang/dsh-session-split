@@ -109,8 +109,11 @@ function makeWorld(options = {}) {
 
   const openCalls = []
   const connectCalls = []
+  const startSessionCalls = []
   let connectSessionId = 's4'
   let connectError = null
+  let startSessionError = null
+  let startSessionId = 's9'
   const uiWorkspace = {
     openSession(id) {
       openCalls.push(id)
@@ -123,6 +126,14 @@ function makeWorld(options = {}) {
         byId[connectSessionId] = { id: connectSessionId, retainedBy: { mainView: 0 } }
       }
       return connectSessionId
+    },
+    startSession() {
+      startSessionCalls.push(true)
+      if (startSessionError) throw startSessionError
+      if (!byId[startSessionId]) {
+        byId[startSessionId] = { id: startSessionId, retainedBy: { mainView: 0 } }
+      }
+      setCurrent(startSessionId)
     },
   }
 
@@ -169,10 +180,14 @@ function makeWorld(options = {}) {
     refsByRetain,
     renameCalls,
     setRenameResult(result) { renameResult = result },
+    uiWorkspace,
     openCalls,
     connectCalls,
+    startSessionCalls,
     setConnectSession(id) { connectSessionId = id },
     setConnectError(err) { connectError = err },
+    setStartSessionError(err) { startSessionError = err },
+    setStartSessionId(id) { startSessionId = id },
     tabsEnableCalls,
     get tabsSnapshotCalls() { return tabsSnapshotCalls },
     slotChanges,
@@ -1565,4 +1580,102 @@ test('节能模式：关闭时聚焦/后台释放不生效（保留全部引用�
   w.actions.setFocusedCell(0, 0)
   assert.deepEqual([...w.snap().refs.keys()], ['s1'], '节能重开后聚焦过滤恢复')
   assert.ok(w.releasedIds.includes('s2'))
+})
+
+test('+ 新建会话：startNewSession 调宿主 startSession，新空白会话落入激活格（替换旧会话）', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  assert.deepEqual(w.snap().columns[0].sessions, ['s1'])
+  w.actions.startNewSession()
+  assert.deepEqual(w.startSessionCalls, [true])
+  assert.deepEqual(w.snap().columns[0].sessions, ['s9'], '新空白会话须落入激活格')
+  assert.ok(!w.snap().columns.some(c => c.sessions.includes('s1')), '旧会话离开分屏但仍在宿主列表')
+  assert.deepEqual([...w.snap().refs.keys()].sort(), ['s9'])
+})
+
+test('+ 新建会话：uiWorkspace 无 startSession 时只写 notice 不崩', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  const saved = w.uiWorkspace.startSession
+  delete w.uiWorkspace.startSession
+  try {
+    w.actions.startNewSession()
+    assert.equal(w.snap().columns[0].sessions[0], 's1')
+    assert.match(String(w.snap().notice || ''), /不可用/)
+  } finally { w.uiWorkspace.startSession = saved }
+})
+
+test('方案 C：enterNative(focus) 切宿主主会话并可退出；exit 后不动布局', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  assert.equal(w.controller.native.getSnapshot().active, false)
+  w.openCalls.length = 0
+  w.actions.enterNative('focus', 's2')
+  assert.deepEqual(w.controller.native.getSnapshot(), { active: true, reason: 'focus', sid: 's2' })
+  assert.deepEqual(w.openCalls, ['s2'], '目标非宿主主会话时须切主会话')
+  w.openCalls.length = 0
+  w.actions.enterNative('focus', 's2')
+  assert.deepEqual(w.openCalls, [], '已是宿主主会话时不重复切换')
+  w.actions.exitNative()
+  assert.equal(w.controller.native.getSnapshot().active, false)
+  assert.equal(w.snap().enabled, true, '退出原生不改分屏启用状态')
+})
+
+test('方案 C：多格→单格自动进入原生单会话；退出后不再立即重入；再变多格后重新布防', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  assert.equal(w.controller.native.getSnapshot().active, false, '默认多格不自动进入')
+  w.actions.resetLayout('s1') // → 1 格
+  const n = w.controller.native.getSnapshot()
+  assert.deepEqual({ active: n.active, reason: n.reason, sid: n.sid }, { active: true, reason: 'single', sid: 's1' })
+  w.actions.exitNative()
+  assert.equal(w.controller.native.getSnapshot().active, false)
+  // 仍一格：再触发 commit 也不自动重入
+  w.actions.setInputHeight(160)
+  assert.equal(w.controller.native.getSnapshot().active, false, '退出后同为一格不再自动重入')
+  // 变多格（重新布防）再变回一格 → 再次自动进入
+  w.actions.addVertical(0.5) // 2 格
+  assert.equal(w.controller.native.getSnapshot().active, false)
+  w.actions.removeVertical(0) // 合并为 1 格
+  const n2 = w.controller.native.getSnapshot()
+  assert.equal(n2.active, true, '多格→单格须再次自动进入')
+  assert.equal(n2.reason, 'single')
+})
+
+test('方案 C：窄屏关闭启用分屏（单格）不自动进入原生单会话', () => {
+  const w = makeWorld({ narrow: true, current: 's1' })
+  w.controller.start()
+  assert.equal(w.snap().enabled, false)
+  w.actions.enable()
+  assert.equal(w.snap().enabled, true)
+  assert.equal(w.controller.native.getSnapshot().active, false, '启用后仍单格不自动原生')
+})
+
+test('方案 C：启动时已保存单格+会话 → 自动进入原生单会话；disable 清除原生且保留布局', () => {
+  const initial = JSON.stringify({
+    version: 2, enabled: true, vertical: [],
+    columns: [{ splits: [], sessions: ['s1'] }],
+    active: { col: 0, row: 0 }, tabsSaved: false, inputHeight: 140,
+    headerStyle: 'bar', strongFocus: true, haloLevel: 50,
+  })
+  const w = makeWorld({ narrow: false, current: 's1', initialStorage: initial })
+  w.controller.start()
+  const n = w.controller.native.getSnapshot()
+  assert.deepEqual({ active: n.active, reason: n.reason, sid: n.sid }, { active: true, reason: 'single', sid: 's1' })
+  w.actions.disable()
+  assert.equal(w.controller.native.getSnapshot().active, false, 'disable 须清除原生单会话')
+  assert.equal(w.snap().enabled, false)
+  assert.deepEqual(w.snap().columns[0].sessions, ['s1'], 'disable 保留布局')
+})
+
+test('方案 C：单格空窗格选入会话后自动进入原生单会话', () => {
+  const w = makeWorld({ narrow: false, current: 's1' })
+  w.controller.start()
+  // 默认 2 列：[s1] + [null]；关闭含 s1 的列 → 只剩一格空窗格
+  w.actions.closeCell(0, 0)
+  assert.deepEqual(w.snap().columns[0].sessions, [null], '应为单格空窗格')
+  assert.equal(w.controller.native.getSnapshot().active, false, '单格空窗格无会话不进入原生')
+  w.actions.setCellSession(0, 0, 's2')
+  const n = w.controller.native.getSnapshot()
+  assert.deepEqual({ active: n.active, reason: n.reason, sid: n.sid }, { active: true, reason: 'single', sid: 's2' })
 })
